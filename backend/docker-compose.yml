@@ -1,0 +1,43 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgis/postgis:16-3.4
+    container_name: saude_postgres_postgis
+    restart: always
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-saude_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-saude_pass123}
+      POSTGRES_DB: ${POSTGRES_DB:-saude_db}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./init-db.sql:/docker-entrypoint-initdb.d/init-db.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-saude_user} -d ${POSTGRES_DB:-saude_db}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: saude_backend
+    restart: always
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      NODE_ENV: development
+      PORT: 3000
+      DATABASE_URL: postgresql://${POSTGRES_USER:-saude_user}:${POSTGRES_PASSWORD:-saude_pass123}@postgres:5432/${POSTGRES_DB:-saude_db}?schema=public
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./src:/app/src
+      - ./prisma:/app/prisma
+
+volumes:
+  postgres_data:

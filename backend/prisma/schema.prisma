@@ -1,0 +1,106 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum HealthUnitType {
+  UBS           // Unidade Básica de Saúde / Posto de Saúde (Atenção Básica)
+  UPA           // Unidade de Pronto Atendimento 24h (Urgência)
+  HOSPITAL      // Hospital Geral / Emergência
+  POLICLINICA   // Policlínica / Centro de Especialidades
+  CAPS          // Centro de Atenção Psicossocial
+  MATERNIDADE   // Hospital Maternidade
+}
+
+enum CareLevel {
+  BASIC_CARE    // Atenção Básica (UBS) - Queixas leves, rotina, vacinas, preventivos
+  URGENCY       // Urgência (UPA) - Sintomas agudos sem risco iminente de morte
+  EMERGENCY     // Emergência (Hospital / SAMU 192) - Risco de morte iminente
+}
+
+model HealthUnit {
+  id             String             @id @default(uuid())
+  cnesCode       String?            // Código CNES (opcional para referência oficial)
+  name           String
+  tradeName      String?            // Nome popular da unidade
+  type           HealthUnitType
+  address        String
+  number         String?
+  neighborhood   String
+  city           String
+  state          String             @db.VarChar(2)
+  zipCode        String?
+  phone          String?
+  emergencyPhone String?
+  openingHours   String             // Ex: "Segunda a Sexta: 07:00 às 19:00" ou "24 horas"
+  is24Hours      Boolean            @default(false)
+  latitude       Float
+  longitude      Float
+  isActive       Boolean            @default(true)
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+
+  services       HealthUnitService[]
+  vaccines       HealthUnitVaccine[]
+
+  @@index([latitude, longitude])
+  @@index([type])
+  @@index([city])
+  @@map("health_units")
+}
+
+model Service {
+  id          String              @id @default(uuid())
+  name        String              @unique
+  category    String              // Ex: "Acolhimento e Triagem", "Enfermagem", "Odontologia", "Exames", "Farmácia"
+  description String?
+  createdAt   DateTime            @default(now())
+
+  healthUnits HealthUnitService[]
+
+  @@map("services")
+}
+
+model HealthUnitService {
+  id           String     @id @default(uuid())
+  healthUnitId String
+  serviceId    String
+  isAvailable  Boolean    @default(true)
+  notes        String?    // Ex: "Necessário chegar até às 11h"
+
+  healthUnit   HealthUnit @relation(fields: [healthUnitId], references: [id], onDelete: Cascade)
+  service      Service    @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+
+  @@unique([healthUnitId, serviceId])
+  @@map("health_unit_services")
+}
+
+model Vaccine {
+  id          String              @id @default(uuid())
+  name        String              @unique
+  targetGroup String              // Ex: "Todas as idades", "Crianças menores de 5 anos", "Idosos e grupos prioritários"
+  description String?
+  createdAt   DateTime            @default(now())
+
+  healthUnits HealthUnitVaccine[]
+
+  @@map("vaccines")
+}
+
+model HealthUnitVaccine {
+  id           String     @id @default(uuid())
+  healthUnitId String
+  vaccineId    String
+  inStock      Boolean    @default(true)
+  updatedAt    DateTime   @updatedAt
+
+  healthUnit   HealthUnit @relation(fields: [healthUnitId], references: [id], onDelete: Cascade)
+  vaccine      Vaccine    @relation(fields: [vaccineId], references: [id], onDelete: Cascade)
+
+  @@unique([healthUnitId, vaccineId])
+  @@map("health_unit_vaccines")
+}
