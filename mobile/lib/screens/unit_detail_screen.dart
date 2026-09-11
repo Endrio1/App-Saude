@@ -1,8 +1,8 @@
 import 'dart:ui' as ui;
+import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter_map/flutter_map.dart';
-import 'package:latlong2/latlong.dart';
+import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../core/theme/app_theme.dart';
 import '../models/health_unit.dart';
@@ -193,54 +193,22 @@ class _UnitDetailScreenState extends State<UnitDetailScreen> {
           children: [
             SizedBox(
               height: 180,
-              child: FlutterMap(
-                options: MapOptions(
-                  initialCenter: unitLatLng,
-                  initialZoom: 15.5,
-                  interactionOptions: const InteractionOptions(
-                    flags: InteractiveFlag.none, // desabilita interação no mini-mapa
+              child: GoogleMap(
+                initialCameraPosition: CameraPosition(target: unitLatLng, zoom: 15.5),
+                zoomControlsEnabled: false,
+                myLocationEnabled: false,
+                scrollGesturesEnabled: false,
+                zoomGesturesEnabled: false,
+                rotateGesturesEnabled: false,
+                tiltGesturesEnabled: false,
+                onMapCreated: (_) {},
+                markers: {
+                  Marker(
+                    markerId: MarkerId('unit_${unit.id}'),
+                    position: unitLatLng,
+                    infoWindow: InfoWindow(title: unit.displayName),
                   ),
-                ),
-                children: [
-                  TileLayer(
-                    urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                    userAgentPackageName: 'br.sus.app_saude',
-                    maxZoom: 19,
-                  ),
-                  MarkerLayer(
-                    markers: [
-                      Marker(
-                        point: unitLatLng,
-                        width: 44,
-                        height: 50,
-                        child: Column(
-                          children: [
-                            Container(
-                              width: 36,
-                              height: 36,
-                              decoration: BoxDecoration(
-                                color: unit.typeColor,
-                                shape: BoxShape.circle,
-                                border: Border.all(color: Colors.white, width: 2.5),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: unit.typeColor.withOpacity(0.5),
-                                    blurRadius: 8,
-                                  ),
-                                ],
-                              ),
-                              child: const Icon(Icons.local_hospital, color: Colors.white, size: 18),
-                            ),
-                            CustomPaint(
-                              size: const Size(10, 6),
-                              painter: _PinTipPainter(color: unit.typeColor),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
+                },
               ),
             ),
             // Overlay "Toque para expandir"

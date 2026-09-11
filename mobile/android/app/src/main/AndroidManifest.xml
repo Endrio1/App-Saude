@@ -45,5 +45,9 @@
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
+        <!-- Chave de API do Google Maps: substitua YOUR_API_KEY_HERE pela sua chave real -->
+        <meta-data
+            android:name="com.google.android.geo.API_KEY"
+            android:value="AIzaSyB7VSpKtCsUJ4J5Q5wIG1m2R5WPGfRPtnw" />
     </application>
 </manifest>

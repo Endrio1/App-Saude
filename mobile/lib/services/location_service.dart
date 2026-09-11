@@ -13,13 +13,12 @@ class UserLocation {
 }
 
 class LocationService {
-  // Coordenadas padrão de fallback (Região central de São Paulo / Praça da Sé)
-  static const double fallbackLatitude = -23.55052;
-  static const double fallbackLongitude = -46.633308;
+  // Coordenadas padrão de fallback para Santarém, Pará
+  static const double fallbackLatitude = -2.4431;
+  static const double fallbackLongitude = -54.7086;
 
-  /**
-   * Obtém a localização atual do usuário via GPS ou retorna as coordenadas padrão de teste
-   */
+  /// Obtém a localização atual do usuário via GPS e usa Santarém/PA como fallback
+  /// quando o serviço de localização não estiver disponível ou a permissão for negada.
   static Future<UserLocation> getCurrentLocation() async {
     try {
       bool serviceEnabled = await Geolocator.isLocationServiceEnabled();

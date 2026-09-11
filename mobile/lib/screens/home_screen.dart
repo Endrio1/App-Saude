@@ -1,32 +1,168 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
-import 'package:flutter_map/flutter_map.dart';
-import 'package:latlong2/latlong.dart';
+import 'package:google_maps_flutter/google_maps_flutter.dart';
 
+import '../models/health_unit.dart';
+import '../services/api_service.dart';
+import '../services/location_service.dart';
 import 'map_screen.dart';
+import 'unit_detail_screen.dart';
 
-class HomeScreen extends StatelessWidget {
+class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFFF3F4F6),
-      body: SafeArea(
-        child: Column(
-          children: [
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.fromLTRB(16, 10, 16, 18),
-              decoration: const BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    Color(0xFF0F5E56),
-                    Color(0xFF0B4F4A),
-                  ],
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  final ApiService _apiService = ApiService();
+  final Completer<GoogleMapController> _mapController = Completer();
+
+  UserLocation? _userLocation;
+  List<HealthUnit> _units = [];
+  bool _isLoading = true;
+  String? _errorMessage;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadNearbyUnits();
+  }
+
+  Future<void> _loadNearbyUnits() async {
+    try {
+      final location = await LocationService.getCurrentLocation();
+      final units = await _apiService.fetchNearbyUnits(
+        latitude: location.latitude,
+        longitude: location.longitude,
+        radiusKm: 12,
+      );
+
+      if (!mounted) return;
+
+      setState(() {
+        _userLocation = location;
+        _units = units.take(6).toList();
+        _isLoading = false;
+      });
+
+      final controller = await _mapController.future;
+      controller.animateCamera(
+        CameraUpdate.newLatLngZoom(
+          LatLng(location.latitude, location.longitude),
+          13.5,
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+
+      setState(() {
+        _errorMessage = 'Não foi possível carregar as UBS próximas no momento.';
+        _isLoading = false;
+      });
+    }
+  }
+
+  Set<Marker> _buildMarkers() {
+    final markers = <Marker>{};
+
+    if (_userLocation != null) {
+      markers.add(
+        Marker(
+          markerId: const MarkerId('user_location'),
+          position: LatLng(_userLocation!.latitude, _userLocation!.longitude),
+          icon: BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueAzure),
+          infoWindow: const InfoWindow(title: 'Sua localização'),
+        ),
+      );
+    }
+
+    for (final unit in _units) {
+      final color = unit.type == 'UPA' ? BitmapDescriptor.hueOrange : BitmapDescriptor.hueGreen;
+      markers.add(
+        Marker(
+          markerId: MarkerId(unit.id),
+          position: LatLng(unit.latitude, unit.longitude),
+          icon: BitmapDescriptor.defaultMarkerWithHue(color),
+          infoWindow: InfoWindow(
+            title: unit.displayName,
+            snippet: unit.distanceKm != null ? '${unit.distanceKm!.toStringAsFixed(1)} km de você' : null,
+          ),
+          onTap: () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => UnitDetailScreen(
+                  unitId: unit.id,
+                  initialUnit: unit,
                 ),
               ),
+            );
+          },
+        ),
+      );
+    }
+
+    return markers;
+  }
+
+  Future<void> _focusOnUser() async {
+    final location = await LocationService.getCurrentLocation();
+    if (!mounted) return;
+
+    setState(() {
+      _userLocation = location;
+    });
+
+    final controller = await _mapController.future;
+    await controller.animateCamera(
+      CameraUpdate.newLatLngZoom(
+        LatLng(location.latitude, location.longitude),
+        13.5,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final userLatLng = _userLocation != null
+        ? LatLng(_userLocation!.latitude, _userLocation!.longitude)
+        : const LatLng(-2.4431, -54.7086);
+
+    return Scaffold(
+      backgroundColor: const Color(0xFFF3F4F6),
+      body: Stack(
+        children: [
+          Positioned.fill(
+            child: GoogleMap(
+              initialCameraPosition: CameraPosition(
+                target: userLatLng,
+                zoom: 13.5,
+              ),
+              markers: _buildMarkers(),
+              myLocationEnabled: true,
+              myLocationButtonEnabled: false,
+              zoomControlsEnabled: false,
+              compassEnabled: false,
+              mapToolbarEnabled: false,
+              onMapCreated: (controller) {
+                _mapController.complete(controller);
+                if (_userLocation != null) {
+                  controller.animateCamera(
+                    CameraUpdate.newLatLngZoom(
+                      LatLng(_userLocation!.latitude, _userLocation!.longitude),
+                      13.5,
+                    ),
+                  );
+                }
+              },
+            ),
+          ),
+          SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -36,13 +172,13 @@ class HomeScreen extends StatelessWidget {
                         width: 38,
                         height: 38,
                         decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.18),
+                          color: Colors.white.withValues(alpha: 0.2),
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: const Icon(
-                          Icons.add_circle_outline,
+                          Icons.location_on_rounded,
                           color: Colors.white,
-                          size: 28,
+                          size: 22,
                         ),
                       ),
                       const SizedBox(width: 12),
@@ -50,10 +186,10 @@ class HomeScreen extends StatelessWidget {
                         child: Text(
                           'App Saúde',
                           style: TextStyle(
-                            fontSize: 38,
+                            fontSize: 28,
                             fontWeight: FontWeight.w800,
                             color: Colors.white,
-                            letterSpacing: -1.4,
+                            letterSpacing: -0.8,
                           ),
                         ),
                       ),
@@ -61,7 +197,7 @@ class HomeScreen extends StatelessWidget {
                         width: 42,
                         height: 42,
                         decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.12),
+                          color: Colors.white.withValues(alpha: 0.14),
                           borderRadius: BorderRadius.circular(14),
                         ),
                         child: const Icon(
@@ -72,15 +208,15 @@ class HomeScreen extends StatelessWidget {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 14),
                   Container(
-                    height: 56,
+                    height: 54,
                     decoration: BoxDecoration(
                       color: Colors.white,
                       borderRadius: BorderRadius.circular(18),
                       boxShadow: [
                         BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.06),
+                          color: Colors.black.withValues(alpha: 0.08),
                           blurRadius: 12,
                           offset: const Offset(0, 4),
                         ),
@@ -89,17 +225,13 @@ class HomeScreen extends StatelessWidget {
                     child: const Row(
                       children: [
                         SizedBox(width: 16),
-                        Icon(
-                          Icons.search,
-                          color: Color(0xFF4B5563),
-                          size: 28,
-                        ),
+                        Icon(Icons.search, color: Color(0xFF4B5563), size: 24),
                         SizedBox(width: 12),
                         Expanded(
                           child: Text(
                             'Buscar UBS ou UPA',
                             style: TextStyle(
-                              fontSize: 18,
+                              fontSize: 16,
                               fontWeight: FontWeight.w500,
                               color: Color(0xFF6B7280),
                             ),
@@ -108,7 +240,7 @@ class HomeScreen extends StatelessWidget {
                       ],
                     ),
                   ),
-                  const SizedBox(height: 18),
+                  const SizedBox(height: 12),
                   Row(
                     children: [
                       _locationChip('Perto de mim', true),
@@ -121,129 +253,41 @@ class HomeScreen extends StatelessWidget {
                 ],
               ),
             ),
-            Expanded(
-              child: SingleChildScrollView(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      SizedBox(
-                        height: 420,
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(28),
-                          child: Stack(
-                            children: [
-                              FlutterMap(
-                                mapController: MapController(),
-                                options: const MapOptions(
-                                  initialCenter: LatLng(-2.4431, -54.7086),
-                                  initialZoom: 11.4,
-                                  interactionOptions: InteractionOptions(
-                                    flags: InteractiveFlag.all,
-                                  ),
-                                ),
-                                children: [
-                                  TileLayer(
-                                    urlTemplate:
-                                        'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                                      userAgentPackageName: 'br.sus.app_saude',
-                                    maxZoom: 19,
-                                  ),
-                                ],
-                              ),
-                              Positioned(
-                                top: 14,
-                                left: 14,
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 12,
-                                    vertical: 8,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: Colors.white.withValues(alpha: 0.9),
-                                    borderRadius: BorderRadius.circular(14),
-                                  ),
-                                  child: const Text(
-                                    'Mapa principal',
-                                    style: TextStyle(
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.w700,
-                                      color: Color(0xFF1F2937),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              Positioned(
-                                bottom: 14,
-                                right: 14,
-                                child: ElevatedButton.icon(
-                                  onPressed: () {
-                                    Navigator.push(
-                                      context,
-                                      MaterialPageRoute(
-                                        builder: (_) => const MapScreen(),
-                                      ),
-                                    );
-                                  },
-                                  icon: const Icon(Icons.open_in_full_rounded, size: 18),
-                                  label: const Text('Abrir mapa'),
-                                  style: ElevatedButton.styleFrom(
-                                    backgroundColor: Colors.white,
-                                    foregroundColor: const Color(0xFF0F5E56),
-                                    elevation: 2,
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 14,
-                                      vertical: 10,
-                                    ),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(12),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 22),
-                      const Text(
-                        'Unidades próximas',
-                        style: TextStyle(
-                          fontSize: 34,
-                          fontWeight: FontWeight.w800,
-                          color: Color(0xFF1F2937),
-                          letterSpacing: -1,
-                        ),
-                      ),
-                      const SizedBox(height: 14),
-                      _unitCard(
-                        title: 'UBS Mapiri',
-                        distance: '1,2 km',
-                        subtitle: 'Atendimento hoje até 17h',
-                        badge: 'ABERTA',
-                        badgeColor: const Color(0xFF1B9C73),
-                        iconColor: const Color(0xFF0F5E56),
-                        iconBg: const Color(0xFFE3F7F0),
-                        icon: Icons.local_hospital_rounded,
-                      ),
-                      const SizedBox(height: 12),
-                      _unitCard(
-                        title: 'UPA 24h Santarém',
-                        distance: '3,8 km',
-                        subtitle: 'Urgência e emergência',
-                        badge: '24 HORAS',
-                        badgeColor: const Color(0xFFF5852F),
-                        iconColor: const Color(0xFFF5852F),
-                        iconBg: const Color(0xFFFFF1E7),
-                        icon: Icons.local_hospital_rounded,
-                      ),
-                    ],
-                  ),
-                ),
+          ),
+          Positioned(
+            right: 18,
+            bottom: 130,
+            child: FloatingActionButton(
+              onPressed: _focusOnUser,
+              backgroundColor: Colors.white,
+              foregroundColor: const Color(0xFF0F5E56),
+              elevation: 6,
+              mini: true,
+              child: const Icon(Icons.my_location_rounded),
+            ),
+          ),
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 88,
+            child: SizedBox(
+              height: 360,
+              child: DraggableScrollableSheet(
+                initialChildSize: 0.44,
+                minChildSize: 0.28,
+                maxChildSize: 0.7,
+                snap: true,
+                builder: (context, scrollController) {
+                  return _nearbyUnitsSheet(scrollController);
+                },
               ),
             ),
-            Container(
+          ),
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: Container(
               height: 88,
               padding: const EdgeInsets.only(top: 8),
               decoration: BoxDecoration(
@@ -313,8 +357,231 @@ class HomeScreen extends StatelessWidget {
                 ],
               ),
             ),
-          ],
-        ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _nearbyUnitsSheet(ScrollController scrollController) {
+    return Container(
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black12,
+            blurRadius: 18,
+            offset: Offset(0, -4),
+          ),
+        ],
+      ),
+      child: Column(
+        children: [
+          const SizedBox(height: 12),
+          Center(
+            child: Container(
+              width: 42,
+              height: 5,
+              decoration: BoxDecoration(
+                color: const Color(0xFFD1D5DB),
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(18, 14, 18, 8),
+            child: Row(
+              children: [
+                const Text(
+                  'UBS próximas',
+                  style: TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFF1F2937),
+                  ),
+                ),
+                const Spacer(),
+                TextButton.icon(
+                  onPressed: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const MapScreen(),
+                      ),
+                    );
+                  },
+                  icon: const Icon(Icons.map_outlined, size: 18),
+                  label: const Text('Mapa'),
+                  style: TextButton.styleFrom(
+                    foregroundColor: const Color(0xFF0F5E56),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: _isLoading
+                ? const Center(
+                    child: CircularProgressIndicator(
+                      color: Color(0xFF0F5E56),
+                    ),
+                  )
+                : _errorMessage != null
+                    ? Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Center(
+                          child: Text(
+                            _errorMessage!,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              color: Color(0xFF4B5563),
+                              fontSize: 15,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                      )
+                    : ListView.separated(
+                        controller: scrollController,
+                        padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
+                        itemCount: _units.length,
+                        separatorBuilder: (_, __) => const SizedBox(height: 10),
+                        itemBuilder: (context, index) {
+                          final unit = _units[index];
+                          final statusLabel = unit.is24Hours ? '24 HORAS' : 'ABERTA';
+                          final statusColor = unit.is24Hours
+                              ? const Color(0xFFF5852F)
+                              : const Color(0xFF1B9C73);
+
+                          return InkWell(
+                            onTap: () {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => UnitDetailScreen(
+                                    unitId: unit.id,
+                                    initialUnit: unit,
+                                  ),
+                                ),
+                              );
+                            },
+                            borderRadius: BorderRadius.circular(18),
+                            child: Container(
+                              padding: const EdgeInsets.all(14),
+                              decoration: BoxDecoration(
+                                border: Border.all(color: const Color(0xFFE5E7EB)),
+                                borderRadius: BorderRadius.circular(18),
+                                color: Colors.white,
+                              ),
+                              child: Row(
+                                children: [
+                                  Container(
+                                    width: 54,
+                                    height: 54,
+                                    decoration: BoxDecoration(
+                                      color: unit.type == 'UPA'
+                                          ? const Color(0xFFFFF1E7)
+                                          : const Color(0xFFE3F7F0),
+                                      borderRadius: BorderRadius.circular(16),
+                                    ),
+                                    child: Icon(
+                                      Icons.local_hospital_rounded,
+                                      color: unit.type == 'UPA'
+                                          ? const Color(0xFFF5852F)
+                                          : const Color(0xFF0F5E56),
+                                      size: 28,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Row(
+                                          children: [
+                                            Expanded(
+                                              child: Text(
+                                                unit.displayName,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: const TextStyle(
+                                                  fontSize: 17,
+                                                  fontWeight: FontWeight.w800,
+                                                  color: Color(0xFF1F2937),
+                                                ),
+                                              ),
+                                            ),
+                                            Container(
+                                              padding: const EdgeInsets.symmetric(
+                                                horizontal: 8,
+                                                vertical: 5,
+                                              ),
+                                              decoration: BoxDecoration(
+                                                color: statusColor.withValues(alpha: 0.12),
+                                                borderRadius: BorderRadius.circular(10),
+                                              ),
+                                              child: Text(
+                                                statusLabel,
+                                                style: TextStyle(
+                                                  fontSize: 10,
+                                                  fontWeight: FontWeight.w800,
+                                                  color: statusColor,
+                                                  letterSpacing: 0.3,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                        const SizedBox(height: 6),
+                                        Row(
+                                          children: [
+                                            const Icon(
+                                              Icons.location_on_rounded,
+                                              size: 16,
+                                              color: Color(0xFF6B7280),
+                                            ),
+                                            const SizedBox(width: 4),
+                                            Text(
+                                              unit.distanceKm != null
+                                                  ? '${unit.distanceKm!.toStringAsFixed(1)} km'
+                                                  : 'Próximo',
+                                              style: const TextStyle(
+                                                fontSize: 13,
+                                                fontWeight: FontWeight.w600,
+                                                color: Color(0xFF4B5563),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                        const SizedBox(height: 4),
+                                        Text(
+                                          unit.neighborhood,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            fontSize: 12,
+                                            color: Color(0xFF6B7280),
+                                            fontWeight: FontWeight.w500,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  const Icon(
+                                    Icons.chevron_right_rounded,
+                                    size: 26,
+                                    color: Color(0xFF6B7280),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+          ),
+        ],
       ),
     );
   }
@@ -323,28 +590,28 @@ class HomeScreen extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
       decoration: BoxDecoration(
-        color: active ? const Color(0xFF0F5E56) : Colors.transparent,
+        color: active ? const Color(0xFF0F5E56) : Colors.white.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(18),
         border: Border.all(
-          color: active ? const Color(0xFF0F5E56) : const Color(0xFF2B7A6D),
-          width: 1.4,
+          color: active ? const Color(0xFF0F5E56) : Colors.white.withValues(alpha: 0.24),
+          width: 1.2,
         ),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(
+          const Icon(
             Icons.gps_fixed_rounded,
             size: 16,
-            color: active ? Colors.white : const Color(0xFF0F5E56),
+            color: Colors.white,
           ),
           const SizedBox(width: 8),
           Text(
             label,
-            style: TextStyle(
+            style: const TextStyle(
               fontSize: 15,
               fontWeight: FontWeight.w700,
-              color: active ? Colors.white : const Color(0xFF0F5E56),
+              color: Colors.white,
             ),
           ),
         ],
@@ -356,11 +623,11 @@ class HomeScreen extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
       decoration: BoxDecoration(
-        color: active ? const Color(0xFF0F5E56) : Colors.transparent,
+        color: active ? const Color(0xFF0F5E56) : Colors.white.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(18),
         border: Border.all(
-          color: const Color(0xFF2B7A6D),
-          width: 1.4,
+          color: Colors.white.withValues(alpha: 0.24),
+          width: 1.2,
         ),
       ),
       child: Row(
@@ -369,123 +636,17 @@ class HomeScreen extends StatelessWidget {
           Icon(
             active ? Icons.check_rounded : Icons.add_rounded,
             size: 16,
-            color: active ? Colors.white : const Color(0xFF0F5E56),
+            color: Colors.white,
           ),
           const SizedBox(width: 8),
           Text(
             label,
-            style: TextStyle(
+            style: const TextStyle(
               fontSize: 15,
               fontWeight: FontWeight.w700,
-              color: active ? Colors.white : const Color(0xFF0F5E56),
+              color: Colors.white,
             ),
           ),
-        ],
-      ),
-    );
-  }
-
-  static Widget _unitCard({
-    required String title,
-    required String distance,
-    required String subtitle,
-    required String badge,
-    required Color badgeColor,
-    required Color iconColor,
-    required Color iconBg,
-    required IconData icon,
-  }) {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0xFFE5E7EB)),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 64,
-            height: 64,
-            decoration: BoxDecoration(
-              color: iconBg,
-              borderRadius: BorderRadius.circular(18),
-            ),
-            child: Icon(icon, color: iconColor, size: 30),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        title,
-                        style: const TextStyle(
-                          fontSize: 28,
-                          fontWeight: FontWeight.w800,
-                          color: Color(0xFF1F2937),
-                          letterSpacing: -0.9,
-                        ),
-                      ),
-                    ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                      decoration: BoxDecoration(
-                        color: badgeColor.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Text(
-                        badge,
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w800,
-                          color: badgeColor,
-                          letterSpacing: 0.3,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                Row(
-                  children: [
-                    const Icon(Icons.location_on_rounded, size: 18, color: Color(0xFF6B7280)),
-                    const SizedBox(width: 6),
-                    Text(
-                      distance,
-                      style: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w500,
-                        color: Color(0xFF4B5563),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                Row(
-                  children: [
-                    const Icon(Icons.access_time_rounded, size: 18, color: Color(0xFF6B7280)),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(
-                        subtitle,
-                        style: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w500,
-                          color: Color(0xFF4B5563),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 12),
-          const Icon(Icons.chevron_right_rounded, size: 30, color: Color(0xFF6B7280)),
         ],
       ),
     );

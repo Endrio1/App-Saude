@@ -1,8 +1,7 @@
-import 'dart:ui' as ui;
+import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter_map/flutter_map.dart';
-import 'package:latlong2/latlong.dart';
+import 'package:google_maps_flutter/google_maps_flutter.dart';
 import '../core/theme/app_theme.dart';
 import '../models/health_unit.dart';
 import '../services/api_service.dart';
@@ -27,14 +26,13 @@ class MapScreen extends StatefulWidget {
 }
 
 class _MapScreenState extends State<MapScreen> {
-  final MapController _mapController = MapController();
+  final _mapController = Completer<GoogleMapController>();
   final ApiService _apiService = ApiService();
 
   bool _isLoading = true;
   String? _errorMessage;
   List<HealthUnit> _units = [];
   UserLocation? _userLocation;
-  HealthUnit? _selectedUnit;
   String _selectedType = 'TODAS';
 
   final List<Map<String, String>> _typeFilters = [
@@ -96,16 +94,24 @@ class _MapScreenState extends State<MapScreen> {
     }
   }
 
-  void _recenterOnUser() {
-    if (_userLocation == null) return;
-    _mapController.move(
-      LatLng(_userLocation!.latitude, _userLocation!.longitude),
-      14.0,
+  Future<void> _recenterOnUser() async {
+    final location = await LocationService.getCurrentLocation();
+    if (!mounted) return;
+
+    setState(() {
+      _userLocation = location;
+    });
+
+    final controller = await _mapController.future;
+    controller.animateCamera(
+      CameraUpdate.newLatLngZoom(
+        LatLng(location.latitude, location.longitude),
+        14.0,
+      ),
     );
   }
 
   void _onMarkerTap(HealthUnit unit) {
-    setState(() => _selectedUnit = unit);
     _showUnitBottomSheet(unit);
   }
 
@@ -140,7 +146,7 @@ class _MapScreenState extends State<MapScreen> {
               decoration: BoxDecoration(
                 color: unit.typeBgColor,
                 borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: unit.typeColor.withOpacity(0.3)),
+                border: Border.all(color: unit.typeColor.withValues(alpha: 0.3)),
               ),
               child: Text(
                 unit.typeLabel,
@@ -257,20 +263,20 @@ class _MapScreenState extends State<MapScreen> {
           ],
         ),
       ),
-    ).whenComplete(() => setState(() => _selectedUnit = null));
+    );
   }
 
-  List<Marker> _buildMarkers() {
-    final markers = <Marker>[];
+  Set<Marker> _buildMarkers() {
+    final markers = <Marker>{};
 
-    // Marcador do usuário
+    // Marcador do usuário (padrão azul)
     if (_userLocation != null) {
       markers.add(
         Marker(
-          point: LatLng(_userLocation!.latitude, _userLocation!.longitude),
-          width: 44,
-          height: 44,
-          child: const _UserLocationMarker(),
+          markerId: const MarkerId('user_location'),
+          position: LatLng(_userLocation!.latitude, _userLocation!.longitude),
+          infoWindow: const InfoWindow(title: 'Você'),
+          icon: BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueAzure),
         ),
       );
     }
@@ -281,21 +287,31 @@ class _MapScreenState extends State<MapScreen> {
         : _units.where((u) => u.type == _selectedType).toList();
 
     for (final unit in filtered) {
-      final isSelected = _selectedUnit?.id == unit.id;
+      final hue = _markerHueForType(unit.type);
       markers.add(
         Marker(
-          point: LatLng(unit.latitude, unit.longitude),
-          width: isSelected ? 52 : 44,
-          height: isSelected ? 52 : 44,
-          child: GestureDetector(
-            onTap: () => _onMarkerTap(unit),
-            child: _UnitMarker(unit: unit, isSelected: isSelected),
-          ),
+          markerId: MarkerId('unit_${unit.id}'),
+          position: LatLng(unit.latitude, unit.longitude),
+          icon: BitmapDescriptor.defaultMarkerWithHue(hue),
+          onTap: () => _onMarkerTap(unit),
         ),
       );
     }
 
     return markers;
+  }
+
+  double _markerHueForType(String type) {
+    switch (type) {
+      case 'UBS':
+        return BitmapDescriptor.hueGreen;
+      case 'UPA':
+        return BitmapDescriptor.hueOrange;
+      case 'HOSPITAL':
+        return BitmapDescriptor.hueRed;
+      default:
+        return BitmapDescriptor.hueAzure;
+    }
   }
 
   @override
@@ -317,28 +333,19 @@ class _MapScreenState extends State<MapScreen> {
               ? _buildErrorView()
               : Stack(
                   children: [
-                    // Mapa Principal
-                    FlutterMap(
-                      mapController: _mapController,
-                      options: MapOptions(
-                        initialCenter: _userLocation != null
+                    // Mapa Principal - Google Maps
+                    GoogleMap(
+                      initialCameraPosition: CameraPosition(
+                        target: _userLocation != null
                             ? LatLng(_userLocation!.latitude, _userLocation!.longitude)
-                            : const LatLng(-23.55, -46.63),
-                        initialZoom: 13.5,
-                        onTap: (_, __) => setState(() => _selectedUnit = null),
+                            : const LatLng(-2.4431, -54.7086),
+                        zoom: 13.5,
                       ),
-                      children: [
-                        // Camada de tiles com visual limpo e moderno, inspirado em mapas urbanos
-                        TileLayer(
-                          urlTemplate: 'https://tiles.openfreemap.org/styles/liberty/{z}/{x}/{y}.png',
-                          userAgentPackageName: 'br.sus.app_saude',
-                          maxZoom: 19,
-                        ),
-                        // Camada de marcadores
-                        MarkerLayer(
-                          markers: _buildMarkers(),
-                        ),
-                      ],
+                      myLocationEnabled: false,
+                      myLocationButtonEnabled: false,
+                      zoomControlsEnabled: false,
+                      onMapCreated: (controller) => _mapController.complete(controller),
+                      markers: _buildMarkers(),
                     ),
 
                     // Filtros de tipo (topo)
@@ -367,7 +374,7 @@ class _MapScreenState extends State<MapScreen> {
                           borderRadius: BorderRadius.circular(20),
                           boxShadow: [
                             BoxShadow(
-                              color: Colors.black.withOpacity(0.12),
+                              color: Colors.black.withValues(alpha: 0.12),
                               blurRadius: 6,
                               offset: const Offset(0, 2),
                             ),
@@ -412,11 +419,11 @@ class _MapScreenState extends State<MapScreen> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.95),
+        color: Colors.white.withValues(alpha: 0.95),
         borderRadius: BorderRadius.circular(12),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.1),
+            color: Colors.black.withValues(alpha: 0.1),
             blurRadius: 6,
             offset: const Offset(0, 2),
           ),
@@ -454,11 +461,11 @@ class _MapScreenState extends State<MapScreen> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.95),
+        color: Colors.white.withValues(alpha: 0.95),
         borderRadius: BorderRadius.circular(10),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.1),
+            color: Colors.black.withValues(alpha: 0.1),
             blurRadius: 6,
             offset: const Offset(0, 2),
           ),
@@ -529,128 +536,7 @@ class _MapScreenState extends State<MapScreen> {
 
   @override
   void dispose() {
-    _mapController.dispose();
+    // GoogleMapController is managed by the framework; no synchronous dispose needed here.
     super.dispose();
   }
-}
-
-// Widget de marcador de unidade de saúde
-class _UnitMarker extends StatelessWidget {
-  final HealthUnit unit;
-  final bool isSelected;
-
-  const _UnitMarker({required this.unit, this.isSelected = false});
-
-  IconData get _icon {
-    switch (unit.type) {
-      case 'UBS':
-        return Icons.local_hospital;
-      case 'UPA':
-        return Icons.emergency;
-      case 'HOSPITAL':
-        return Icons.hotel;
-      default:
-        return Icons.medical_services;
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final size = isSelected ? 52.0 : 44.0;
-    return SizedBox(
-      width: size,
-      height: size,
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.start,
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          Container(
-            width: isSelected ? 40 : 34,
-            height: isSelected ? 40 : 34,
-            decoration: BoxDecoration(
-              color: unit.typeColor,
-              shape: BoxShape.circle,
-              border: Border.all(color: Colors.white, width: isSelected ? 3 : 2),
-              boxShadow: [
-                BoxShadow(
-                  color: unit.typeColor.withOpacity(0.5),
-                  blurRadius: isSelected ? 10 : 6,
-                  spreadRadius: isSelected ? 2 : 0,
-                ),
-              ],
-            ),
-            child: Icon(
-              _icon,
-              color: Colors.white,
-              size: isSelected ? 20 : 17,
-            ),
-          ),
-          // Ponta do pino
-          CustomPaint(
-            size: const Size(10, 6),
-            painter: _PinTipPainter(color: unit.typeColor),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-// Widget de marcador do usuário (ponto azul pulsante visual)
-class _UserLocationMarker extends StatelessWidget {
-  const _UserLocationMarker();
-
-  @override
-  Widget build(BuildContext context) {
-    return Stack(
-      alignment: Alignment.center,
-      children: [
-        // Círculo externo (halo)
-        Container(
-          width: 44,
-          height: 44,
-          decoration: BoxDecoration(
-            color: AppTheme.secondaryBlue.withOpacity(0.2),
-            shape: BoxShape.circle,
-          ),
-        ),
-        // Círculo interno
-        Container(
-          width: 20,
-          height: 20,
-          decoration: BoxDecoration(
-            color: AppTheme.secondaryBlue,
-            shape: BoxShape.circle,
-            border: Border.all(color: Colors.white, width: 3),
-            boxShadow: [
-              BoxShadow(
-                color: AppTheme.secondaryBlue.withOpacity(0.5),
-                blurRadius: 8,
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-// Painter para a ponta triangular do pino
-class _PinTipPainter extends CustomPainter {
-  final Color color;
-  const _PinTipPainter({required this.color});
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()..color = color;
-    final path = ui.Path()
-      ..moveTo(0, 0)
-      ..lineTo(size.width, 0)
-      ..lineTo(size.width / 2, size.height)
-      ..close();
-    canvas.drawPath(path, paint);
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

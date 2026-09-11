@@ -17,6 +17,7 @@ pnpm-debug.log*
 /build
 backend/dist/
 backend/build/
+chrome/
 
 # TypeScript
 *.tsbuildinfo
