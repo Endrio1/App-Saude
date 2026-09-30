@@ -1,11 +1,10 @@
-import { HealthUnitType } from '@prisma/client';
 import prisma from '../config/database';
 
 export interface NearbyFilterOptions {
   latitude: number;
   longitude: number;
   radiusKm?: number;
-  type?: HealthUnitType;
+  tipo?: string;
   serviceId?: string;
   vaccineId?: string;
   search?: string;
@@ -13,25 +12,19 @@ export interface NearbyFilterOptions {
 }
 
 export interface UnitWithDistance {
-  id: string;
-  name: string;
-  tradeName: string | null;
-  type: HealthUnitType;
-  address: string;
-  number: string | null;
-  neighborhood: string;
-  city: string;
-  state: string;
-  zipCode: string | null;
-  phone: string | null;
-  emergencyPhone: string | null;
-  openingHours: string;
-  is24Hours: boolean;
-  latitude: number;
-  longitude: number;
+  id: number;
+  cnes: string | null;
+  nome: string;
+  tipo: string | null;
+  endereco: string | null;
+  bairro: string | null;
+  cep: string | null;
+  telefone: string | null;
+  horarioFuncionamento: string | null;
+  is24h: boolean;
+  latitude: number | null;
+  longitude: number | null;
   distanceKm: number;
-  servicesCount?: number;
-  vaccinesCount?: number;
 }
 
 export class HealthUnitService {
@@ -43,7 +36,7 @@ export class HealthUnitService {
       latitude,
       longitude,
       radiusKm = 30,
-      type,
+      tipo,
       serviceId,
       vaccineId,
       search,
@@ -51,21 +44,30 @@ export class HealthUnitService {
     } = options;
 
     // Constrói condições WHERE dinâmicas com segurança parametrizada
-    const conditions: string[] = ['u."isActive" = true'];
+    const conditions: string[] = ['u.latitude IS NOT NULL', 'u.longitude IS NOT NULL'];
     const params: (string | number)[] = [longitude, latitude, radiusKm * 1000]; // $1, $2, $3
 
     let paramIdx = 4;
 
-    if (type) {
-      conditions.push(`u."type"::text = $${paramIdx}`);
-      params.push(type);
-      paramIdx++;
+    if (tipo && tipo.toUpperCase() !== 'TODAS') {
+      const tUpper = tipo.trim().toUpperCase();
+      if (tUpper === 'UBS') {
+        conditions.push(`(u.tipo ILIKE 'ubs' OR u.tipo ILIKE 'usf' OR u.tipo ILIKE 'centro_de_saude' OR u.tipo ILIKE 'posto_de_saude')`);
+      } else if (tUpper === 'UPA') {
+        conditions.push(`(u.tipo ILIKE 'upa' OR u.tipo ILIKE '%pronto%' OR u.is_24h = true)`);
+      } else if (tUpper === 'HOSPITAL') {
+        conditions.push(`(u.tipo ILIKE 'hospital' OR u.tipo ILIKE '%hospital%')`);
+      } else {
+        conditions.push(`u.tipo ILIKE $${paramIdx}`);
+        params.push(tipo.trim());
+        paramIdx++;
+      }
     }
 
     if (serviceId) {
       conditions.push(`EXISTS (
-        SELECT 1 FROM health_unit_services hus
-        WHERE hus."healthUnitId" = u.id AND hus."serviceId" = $${paramIdx} AND hus."isAvailable" = true
+        SELECT 1 FROM unidade_saude_servicos uss
+        WHERE uss.unidade_id = u.id AND uss.servico_id = $${paramIdx} AND uss.is_available = true
       )`);
       params.push(serviceId);
       paramIdx++;
@@ -73,8 +75,8 @@ export class HealthUnitService {
 
     if (vaccineId) {
       conditions.push(`EXISTS (
-        SELECT 1 FROM health_unit_vaccines huv
-        WHERE huv."healthUnitId" = u.id AND huv."vaccineId" = $${paramIdx} AND huv."inStock" = true
+        SELECT 1 FROM unidade_saude_vacinas usv
+        WHERE usv.unidade_id = u.id AND usv.vacina_id = $${paramIdx} AND usv.in_stock = true
       )`);
       params.push(vaccineId);
       paramIdx++;
@@ -82,10 +84,9 @@ export class HealthUnitService {
 
     if (search && search.trim().length > 0) {
       conditions.push(`(
-        u."name" ILIKE $${paramIdx} OR
-        u."tradeName" ILIKE $${paramIdx} OR
-        u."neighborhood" ILIKE $${paramIdx} OR
-        u."city" ILIKE $${paramIdx}
+        u.nome ILIKE $${paramIdx} OR
+        u.bairro ILIKE $${paramIdx} OR
+        u.endereco ILIKE $${paramIdx}
       )`);
       params.push(`%${search.trim()}%`);
       paramIdx++;
@@ -101,23 +102,19 @@ export class HealthUnitService {
     const rawQuery = `
       SELECT 
         u.id,
-        u.name,
-        u."tradeName",
-        u.type,
-        u.address,
-        u.number,
-        u.neighborhood,
-        u.city,
-        u.state,
-        u."zipCode",
-        u.phone,
-        u."emergencyPhone",
-        u."openingHours",
-        u."is24Hours",
+        u.cnes,
+        u.nome,
+        u.tipo,
+        u.endereco,
+        u.bairro,
+        u.cep,
+        u.telefone,
+        u.horario_funcionamento AS "horarioFuncionamento",
+        u.is_24h AS "is24h",
         u.latitude,
         u.longitude,
         ROUND((ST_DistanceSphere(ST_MakePoint(u.longitude, u.latitude), ST_MakePoint($1, $2)) / 1000.0)::numeric, 2) AS "distanceKm"
-      FROM health_units u
+      FROM unidades_saude u
       ${whereClause}
       AND ST_DistanceSphere(ST_MakePoint(u.longitude, u.latitude), ST_MakePoint($1, $2)) <= $3
       ORDER BY "distanceKm" ASC
@@ -128,6 +125,7 @@ export class HealthUnitService {
       const results = await prisma.$queryRawUnsafe<UnitWithDistance[]>(rawQuery, ...params);
       return results.map((unit) => ({
         ...unit,
+        id: Number(unit.id),
         distanceKm: Number(unit.distanceKm),
       }));
     } catch (error) {
@@ -141,19 +139,42 @@ export class HealthUnitService {
    * Fallback matemático Haversine caso a extensão PostGIS não esteja instalada no ambiente de testes
    */
   private async fallbackHaversineQuery(options: NearbyFilterOptions): Promise<UnitWithDistance[]> {
-    const { latitude, longitude, radiusKm = 30, type, search, limit = 50 } = options;
+    const { latitude, longitude, radiusKm = 30, tipo, search, limit = 50 } = options;
 
-    const units = await prisma.healthUnit.findMany({
+    let tipoCondition: any = undefined;
+    if (tipo && tipo.toUpperCase() !== 'TODAS') {
+      const tUpper = tipo.trim().toUpperCase();
+      if (tUpper === 'UBS') {
+        tipoCondition = {
+          in: ['ubs', 'usf', 'centro_de_saude', 'posto_de_saude', 'UBS', 'USF'],
+        };
+      } else if (tUpper === 'UPA') {
+        tipoCondition = {
+          in: ['upa', 'UPA'],
+        };
+      } else if (tUpper === 'HOSPITAL') {
+        tipoCondition = {
+          in: ['hospital', 'HOSPITAL'],
+        };
+      } else {
+        tipoCondition = {
+          equals: tipo.trim(),
+          mode: 'insensitive' as const,
+        };
+      }
+    }
+
+    const units = await prisma.unidadeSaude.findMany({
       where: {
-        isActive: true,
-        ...(type ? { type } : {}),
+        latitude: { not: null },
+        longitude: { not: null },
+        ...(tipoCondition ? { tipo: tipoCondition } : {}),
         ...(search
           ? {
               OR: [
-                { name: { contains: search, mode: 'insensitive' } },
-                { tradeName: { contains: search, mode: 'insensitive' } },
-                { neighborhood: { contains: search, mode: 'insensitive' } },
-                { city: { contains: search, mode: 'insensitive' } },
+                { nome: { contains: search, mode: 'insensitive' as const } },
+                { bairro: { contains: search, mode: 'insensitive' as const } },
+                { endereco: { contains: search, mode: 'insensitive' as const } },
               ],
             }
           : {}),
@@ -162,22 +183,18 @@ export class HealthUnitService {
 
     const withDistances = units
       .map((u) => {
-        const dist = this.calculateHaversineDistance(latitude, longitude, u.latitude, u.longitude);
+        const dist = this.calculateHaversineDistance(latitude, longitude, u.latitude!, u.longitude!);
         return {
-          id: u.id,
-          name: u.name,
-          tradeName: u.tradeName,
-          type: u.type,
-          address: u.address,
-          number: u.number,
-          neighborhood: u.neighborhood,
-          city: u.city,
-          state: u.state,
-          zipCode: u.zipCode,
-          phone: u.phone,
-          emergencyPhone: u.emergencyPhone,
-          openingHours: u.openingHours,
-          is24Hours: u.is24Hours,
+          id: Number(u.id),
+          cnes: u.cnes,
+          nome: u.nome,
+          tipo: u.tipo,
+          endereco: u.endereco,
+          bairro: u.bairro,
+          cep: u.cep,
+          telefone: u.telefone,
+          horarioFuncionamento: u.horarioFuncionamento,
+          is24h: u.is24h,
           latitude: u.latitude,
           longitude: u.longitude,
           distanceKm: Number(dist.toFixed(2)),
@@ -207,19 +224,19 @@ export class HealthUnitService {
   /**
    * Obtém detalhes completos de uma unidade específica incluindo seus serviços e vacinas
    */
-  async getUnitById(id: string) {
-    const unit = await prisma.healthUnit.findUnique({
+  async getUnitById(id: number) {
+    const unit = await prisma.unidadeSaude.findUnique({
       where: { id },
       include: {
         services: {
           where: { isAvailable: true },
           include: {
-            service: true,
+            servico: true,
           },
         },
         vaccines: {
           include: {
-            vaccine: true,
+            vacina: true,
           },
         },
       },
@@ -228,35 +245,31 @@ export class HealthUnitService {
     if (!unit) return null;
 
     return {
-      id: unit.id,
-      name: unit.name,
-      tradeName: unit.tradeName,
-      type: unit.type,
-      address: unit.address,
-      number: unit.number,
-      neighborhood: unit.neighborhood,
-      city: unit.city,
-      state: unit.state,
-      zipCode: unit.zipCode,
-      phone: unit.phone,
-      emergencyPhone: unit.emergencyPhone,
-      openingHours: unit.openingHours,
-      is24Hours: unit.is24Hours,
+      id: Number(unit.id),
+      cnes: unit.cnes,
+      nome: unit.nome,
+      tipo: unit.tipo,
+      endereco: unit.endereco,
+      bairro: unit.bairro,
+      cep: unit.cep,
+      telefone: unit.telefone,
+      horarioFuncionamento: unit.horarioFuncionamento,
+      is24h: unit.is24h,
       latitude: unit.latitude,
       longitude: unit.longitude,
-      services: unit.services.map((hus) => ({
-        id: hus.service.id,
-        name: hus.service.name,
-        category: hus.service.category,
-        description: hus.service.description,
-        notes: hus.notes,
+      services: unit.services.map((uss) => ({
+        id: uss.servico.id,
+        name: uss.servico.name,
+        category: uss.servico.category,
+        description: uss.servico.description,
+        notes: uss.notes,
       })),
-      vaccines: unit.vaccines.map((huv) => ({
-        id: huv.vaccine.id,
-        name: huv.vaccine.name,
-        targetGroup: huv.vaccine.targetGroup,
-        description: huv.vaccine.description,
-        inStock: huv.inStock,
+      vaccines: unit.vaccines.map((usv) => ({
+        id: usv.vacina.id,
+        name: usv.vacina.name,
+        targetGroup: usv.vacina.targetGroup,
+        description: usv.vacina.description,
+        inStock: usv.inStock,
       })),
     };
   }

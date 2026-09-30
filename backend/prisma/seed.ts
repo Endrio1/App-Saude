@@ -1,4 +1,4 @@
-import { PrismaClient, HealthUnitType } from '@prisma/client';
+import { PrismaClient } from '@prisma/client';
 
 const prisma = new PrismaClient();
 
@@ -6,11 +6,11 @@ async function main() {
   console.log('🌱 Iniciando seed do banco de dados...');
 
   // 1. Limpar registros existentes
-  await prisma.healthUnitService.deleteMany();
-  await prisma.healthUnitVaccine.deleteMany();
-  await prisma.healthUnit.deleteMany();
-  await prisma.service.deleteMany();
-  await prisma.vaccine.deleteMany();
+  await prisma.unidadeSaudeServico.deleteMany();
+  await prisma.unidadeSaudeVacina.deleteMany();
+  await prisma.unidadeSaude.deleteMany();
+  await prisma.servico.deleteMany();
+  await prisma.vacina.deleteMany();
 
   // 2. Criar Serviços do SUS
   const servicesData = [
@@ -93,7 +93,7 @@ async function main() {
 
   const createdServices = new Map<string, string>();
   for (const s of servicesData) {
-    const created = await prisma.service.create({ data: s });
+    const created = await prisma.servico.create({ data: s });
     createdServices.set(s.name, created.id);
   }
   console.log(`✅ ${createdServices.size} serviços cadastrados.`);
@@ -154,26 +154,23 @@ async function main() {
 
   const createdVaccines = new Map<string, string>();
   for (const v of vaccinesData) {
-    const created = await prisma.vaccine.create({ data: v });
+    const created = await prisma.vacina.create({ data: v });
     createdVaccines.set(v.name, created.id);
   }
   console.log(`✅ ${createdVaccines.size} vacinas cadastradas.`);
 
-  // 4. Criar Unidades de Saúde Reais e Estruturadas
+  // 4. Criar Unidades de Saúde na tabela unidades_saude
   const healthUnitsData = [
     {
-      name: 'UBS Vila Mariana - Dr. Alberto Sabin',
-      tradeName: 'Posto de Saúde Vila Mariana',
-      type: HealthUnitType.UBS,
-      address: 'Rua Domingos de Morais',
-      number: '1240',
-      neighborhood: 'Vila Mariana',
-      city: 'São Paulo',
-      state: 'SP',
-      zipCode: '04010-100',
-      phone: '(11) 5571-0299',
-      openingHours: 'Segunda a Sexta: 07:00 às 19:00',
-      is24Hours: false,
+      cnes: '2078015',
+      nome: 'UBS Vila Mariana - Dr. Alberto Sabin',
+      tipo: 'UBS',
+      endereco: 'Rua Domingos de Morais, 1240 - Vila Mariana, São Paulo - SP',
+      bairro: 'Vila Mariana',
+      cep: '04010-100',
+      telefone: '(11) 5571-0299',
+      horarioFuncionamento: 'Segunda a Sexta: 07:00 às 19:00',
+      is24h: false,
       latitude: -23.5882,
       longitude: -46.6385,
       services: [
@@ -202,18 +199,15 @@ async function main() {
       ],
     },
     {
-      name: 'UBS Santa Cecília',
-      tradeName: 'Posto de Saúde Santa Cecília',
-      type: HealthUnitType.UBS,
-      address: 'Rua Vitorino Carmilo',
-      number: '599',
-      neighborhood: 'Santa Cecília',
-      city: 'São Paulo',
-      state: 'SP',
-      zipCode: '01153-000',
-      phone: '(11) 3666-4550',
-      openingHours: 'Segunda a Sexta: 07:00 às 19:00 | Sábado: 08:00 às 14:00 (Vacinação)',
-      is24Hours: false,
+      cnes: '2078023',
+      nome: 'UBS Santa Cecília',
+      tipo: 'UBS',
+      endereco: 'Rua Vitorino Carmilo, 599 - Santa Cecília, São Paulo - SP',
+      bairro: 'Santa Cecília',
+      cep: '01153-000',
+      telefone: '(11) 3666-4550',
+      horarioFuncionamento: 'Segunda a Sexta: 07:00 às 19:00 | Sábado: 08:00 às 14:00 (Vacinação)',
+      is24h: false,
       latitude: -23.5312,
       longitude: -46.6548,
       services: [
@@ -236,18 +230,15 @@ async function main() {
       ],
     },
     {
-      name: 'UBS Bela Vista - Walter Elias',
-      tradeName: 'Posto Bela Vista',
-      type: HealthUnitType.UBS,
-      address: 'Rua Barata Ribeiro',
-      number: '410',
-      neighborhood: 'Bela Vista',
-      city: 'São Paulo',
-      state: 'SP',
-      zipCode: '01308-000',
-      phone: '(11) 3257-8812',
-      openingHours: 'Segunda a Sexta: 07:00 às 19:00',
-      is24Hours: false,
+      cnes: '2078031',
+      nome: 'UBS Bela Vista - Walter Elias',
+      tipo: 'UBS',
+      endereco: 'Rua Barata Ribeiro, 410 - Bela Vista, São Paulo - SP',
+      bairro: 'Bela Vista',
+      cep: '01308-000',
+      telefone: '(11) 3257-8812',
+      horarioFuncionamento: 'Segunda a Sexta: 07:00 às 19:00',
+      is24h: false,
       latitude: -23.5558,
       longitude: -46.6515,
       services: [
@@ -268,19 +259,15 @@ async function main() {
       ],
     },
     {
-      name: 'UPA 24h Vergueiro',
-      tradeName: 'UPA Vergueiro',
-      type: HealthUnitType.UPA,
-      address: 'Rua Vergueiro',
-      number: '2350',
-      neighborhood: 'Vila Mariana',
-      city: 'São Paulo',
-      state: 'SP',
-      zipCode: '04102-000',
-      phone: '(11) 5082-3400',
-      emergencyPhone: '192',
-      openingHours: 'Atendimento ininterrupto 24 horas por dia, 7 dias por semana',
-      is24Hours: true,
+      cnes: '7031530',
+      nome: 'UPA 24h Vergueiro',
+      tipo: 'UPA',
+      endereco: 'Rua Vergueiro, 2350 - Vila Mariana, São Paulo - SP',
+      bairro: 'Vila Mariana',
+      cep: '04102-000',
+      telefone: '(11) 5082-3400',
+      horarioFuncionamento: 'Atendimento ininterrupto 24 horas por dia, 7 dias por semana',
+      is24h: true,
       latitude: -23.5855,
       longitude: -46.6368,
       services: [
@@ -294,23 +281,19 @@ async function main() {
         'Curativos e Tratamento de Feridas',
       ],
       vaccines: [
-        'Dupla Adulto (dT - Difteria e Tétano)', // profilaxia de tétano pós-ferimento
+        'Dupla Adulto (dT - Difteria e Tétano)',
       ],
     },
     {
-      name: 'UPA 24h Mooca',
-      tradeName: 'UPA Mooca',
-      type: HealthUnitType.UPA,
-      address: 'Rua dos Trilhos',
-      number: '869',
-      neighborhood: 'Mooca',
-      city: 'São Paulo',
-      state: 'SP',
-      zipCode: '03168-010',
-      phone: '(11) 2692-7100',
-      emergencyPhone: '192',
-      openingHours: 'Atendimento ininterrupto 24 horas por dia, 7 dias por semana',
-      is24Hours: true,
+      cnes: '7031548',
+      nome: 'UPA 24h Mooca',
+      tipo: 'UPA',
+      endereco: 'Rua dos Trilhos, 869 - Mooca, São Paulo - SP',
+      bairro: 'Mooca',
+      cep: '03168-010',
+      telefone: '(11) 2692-7100',
+      horarioFuncionamento: 'Atendimento ininterrupto 24 horas por dia, 7 dias por semana',
+      is24h: true,
       latitude: -23.5518,
       longitude: -46.6022,
       services: [
@@ -327,19 +310,15 @@ async function main() {
       ],
     },
     {
-      name: 'Hospital Municipal Dr. Arthur Ribeiro de Saboya',
-      tradeName: 'Hospital Jabaquara',
-      type: HealthUnitType.HOSPITAL,
-      address: 'Avenida Francisco de Paula Quintanilha Ribeiro',
-      number: '860',
-      neighborhood: 'Jabaquara',
-      city: 'São Paulo',
-      state: 'SP',
-      zipCode: '04330-020',
-      phone: '(11) 5013-5000',
-      emergencyPhone: '192',
-      openingHours: 'Pronto-Socorro 24 Horas / Emergência Geral e Trauma',
-      is24Hours: true,
+      cnes: '2077485',
+      nome: 'Hospital Municipal Dr. Arthur Ribeiro de Saboya',
+      tipo: 'HOSPITAL',
+      endereco: 'Avenida Francisco de Paula Quintanilha Ribeiro, 860 - Jabaquara, São Paulo - SP',
+      bairro: 'Jabaquara',
+      cep: '04330-020',
+      telefone: '(11) 5013-5000',
+      horarioFuncionamento: 'Pronto-Socorro 24 Horas / Emergência Geral e Trauma',
+      is24h: true,
       latitude: -23.6475,
       longitude: -46.6433,
       services: [
@@ -355,19 +334,15 @@ async function main() {
       ],
     },
     {
-      name: 'Hospital Municipal Infantil Menino Jesus',
-      tradeName: 'Hospital Menino Jesus (Pediatria)',
-      type: HealthUnitType.HOSPITAL,
-      address: 'Rua dos Ingleses',
-      number: '258',
-      neighborhood: 'Bela Vista',
-      city: 'São Paulo',
-      state: 'SP',
-      zipCode: '01329-000',
-      phone: '(11) 3016-5300',
-      emergencyPhone: '192',
-      openingHours: 'Pronto-Socorro Infantil 24 Horas',
-      is24Hours: true,
+      cnes: '2077493',
+      nome: 'Hospital Municipal Infantil Menino Jesus',
+      tipo: 'HOSPITAL',
+      endereco: 'Rua dos Ingleses, 258 - Bela Vista, São Paulo - SP',
+      bairro: 'Bela Vista',
+      cep: '01329-000',
+      telefone: '(11) 3016-5300',
+      horarioFuncionamento: 'Pronto-Socorro Infantil 24 Horas',
+      is24h: true,
       latitude: -23.5601,
       longitude: -46.6492,
       services: [
@@ -381,18 +356,15 @@ async function main() {
       vaccines: [],
     },
     {
-      name: 'Policlínica Municipal da Sé',
-      tradeName: 'Policlínica Sé',
-      type: HealthUnitType.POLICLINICA,
-      address: 'Avenida da Liberdade',
-      number: '480',
-      neighborhood: 'Liberdade',
-      city: 'São Paulo',
-      state: 'SP',
-      zipCode: '01502-001',
-      phone: '(11) 3241-2188',
-      openingHours: 'Segunda a Sexta: 07:00 às 18:00',
-      is24Hours: false,
+      cnes: '2078058',
+      nome: 'Policlínica Municipal da Sé',
+      tipo: 'POLICLINICA',
+      endereco: 'Avenida da Liberdade, 480 - Liberdade, São Paulo - SP',
+      bairro: 'Liberdade',
+      cep: '01502-001',
+      telefone: '(11) 3241-2188',
+      horarioFuncionamento: 'Segunda a Sexta: 07:00 às 18:00',
+      is24h: false,
       latitude: -23.5574,
       longitude: -46.6341,
       services: [
@@ -411,21 +383,17 @@ async function main() {
   ];
 
   for (const unit of healthUnitsData) {
-    const createdUnit = await prisma.healthUnit.create({
+    const createdUnit = await prisma.unidadeSaude.create({
       data: {
-        name: unit.name,
-        tradeName: unit.tradeName,
-        type: unit.type,
-        address: unit.address,
-        number: unit.number,
-        neighborhood: unit.neighborhood,
-        city: unit.city,
-        state: unit.state,
-        zipCode: unit.zipCode,
-        phone: unit.phone,
-        emergencyPhone: unit.emergencyPhone,
-        openingHours: unit.openingHours,
-        is24Hours: unit.is24Hours,
+        cnes: unit.cnes,
+        nome: unit.nome,
+        tipo: unit.tipo,
+        endereco: unit.endereco,
+        bairro: unit.bairro,
+        cep: unit.cep,
+        telefone: unit.telefone,
+        horarioFuncionamento: unit.horarioFuncionamento,
+        is24h: unit.is24h,
         latitude: unit.latitude,
         longitude: unit.longitude,
       },
@@ -435,10 +403,10 @@ async function main() {
     for (const servName of unit.services) {
       const servId = createdServices.get(servName);
       if (servId) {
-        await prisma.healthUnitService.create({
+        await prisma.unidadeSaudeServico.create({
           data: {
-            healthUnitId: createdUnit.id,
-            serviceId: servId,
+            unidadeId: createdUnit.id,
+            servicoId: servId,
             isAvailable: true,
           },
         });
@@ -449,10 +417,10 @@ async function main() {
     for (const vacName of unit.vaccines) {
       const vacId = createdVaccines.get(vacName);
       if (vacId) {
-        await prisma.healthUnitVaccine.create({
+        await prisma.unidadeSaudeVacina.create({
           data: {
-            healthUnitId: createdUnit.id,
-            vaccineId: vacId,
+            unidadeId: createdUnit.id,
+            vacinaId: vacId,
             inStock: true,
           },
         });

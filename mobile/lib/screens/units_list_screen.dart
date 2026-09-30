@@ -61,7 +61,7 @@ class _UnitsListScreenState extends State<UnitsListScreen> {
         latitude: _userLocation!.latitude,
         longitude: _userLocation!.longitude,
         radiusKm: _selectedRadius,
-        type: _selectedType,
+        tipo: _selectedType,
         search: _searchController.text,
       );
 

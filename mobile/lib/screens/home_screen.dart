@@ -34,32 +34,46 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _loadNearbyUnits() async {
     try {
       final location = await LocationService.getCurrentLocation();
-      final units = await _apiService.fetchNearbyUnits(
+      var units = await _apiService.fetchNearbyUnits(
         latitude: location.latitude,
         longitude: location.longitude,
-        radiusKm: 12,
+        radiusKm: 30,
       );
+
+      // Se não encontrou unidades no raio do GPS atual, busca as de Santarém
+      if (units.isEmpty) {
+        units = await _apiService.fetchNearbyUnits(
+          latitude: -2.4431,
+          longitude: -54.7086,
+          radiusKm: 50,
+        );
+      }
 
       if (!mounted) return;
 
       setState(() {
         _userLocation = location;
-        _units = units.take(6).toList();
+        _units = units.take(10).toList();
         _isLoading = false;
       });
 
-      final controller = await _mapController.future;
-      controller.animateCamera(
-        CameraUpdate.newLatLngZoom(
-          LatLng(location.latitude, location.longitude),
-          13.5,
-        ),
-      );
+      if (units.isNotEmpty && _mapController.isCompleted) {
+        final controller = await _mapController.future;
+        final target = units.firstWhere((u) => u.latitude != null && u.longitude != null, orElse: () => units.first);
+        if (target.latitude != null && target.longitude != null) {
+          controller.animateCamera(
+            CameraUpdate.newLatLngZoom(
+              LatLng(target.latitude!, target.longitude!),
+              13.5,
+            ),
+          );
+        }
+      }
     } catch (e) {
       if (!mounted) return;
 
       setState(() {
-        _errorMessage = 'Não foi possível carregar as UBS próximas no momento.';
+        _errorMessage = 'Não foi possível carregar as UBS próximas: $e';
         _isLoading = false;
       });
     }
@@ -80,11 +94,15 @@ class _HomeScreenState extends State<HomeScreen> {
     }
 
     for (final unit in _units) {
-      final color = unit.type == 'UPA' ? BitmapDescriptor.hueOrange : BitmapDescriptor.hueGreen;
+      if (unit.latitude == null || unit.longitude == null) continue;
+      final t = unit.tipo?.toUpperCase() ?? '';
+      final color = (t == 'UPA' || unit.is24h)
+          ? BitmapDescriptor.hueOrange
+          : (t == 'HOSPITAL' ? BitmapDescriptor.hueRed : BitmapDescriptor.hueGreen);
       markers.add(
         Marker(
-          markerId: MarkerId(unit.id),
-          position: LatLng(unit.latitude, unit.longitude),
+          markerId: MarkerId(unit.id.toString()),
+          position: LatLng(unit.latitude!, unit.longitude!),
           icon: BitmapDescriptor.defaultMarkerWithHue(color),
           infoWindow: InfoWindow(
             title: unit.displayName,
@@ -148,7 +166,9 @@ class _HomeScreenState extends State<HomeScreen> {
               compassEnabled: false,
               mapToolbarEnabled: false,
               onMapCreated: (controller) {
-                _mapController.complete(controller);
+                if (!_mapController.isCompleted) {
+                  _mapController.complete(controller);
+                }
                 if (_userLocation != null) {
                   controller.animateCamera(
                     CameraUpdate.newLatLngZoom(
@@ -449,8 +469,8 @@ class _HomeScreenState extends State<HomeScreen> {
                         separatorBuilder: (_, __) => const SizedBox(height: 10),
                         itemBuilder: (context, index) {
                           final unit = _units[index];
-                          final statusLabel = unit.is24Hours ? '24 HORAS' : 'ABERTA';
-                          final statusColor = unit.is24Hours
+                          final statusLabel = unit.is24h ? '24 HORAS' : 'ABERTA';
+                          final statusColor = unit.is24h
                               ? const Color(0xFFF5852F)
                               : const Color(0xFF1B9C73);
 
@@ -480,14 +500,14 @@ class _HomeScreenState extends State<HomeScreen> {
                                     width: 54,
                                     height: 54,
                                     decoration: BoxDecoration(
-                                      color: unit.type == 'UPA'
+                                      color: unit.tipo == 'UPA'
                                           ? const Color(0xFFFFF1E7)
                                           : const Color(0xFFE3F7F0),
                                       borderRadius: BorderRadius.circular(16),
                                     ),
                                     child: Icon(
                                       Icons.local_hospital_rounded,
-                                      color: unit.type == 'UPA'
+                                      color: unit.tipo == 'UPA'
                                           ? const Color(0xFFF5852F)
                                           : const Color(0xFF0F5E56),
                                       size: 28,
@@ -556,7 +576,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                         ),
                                         const SizedBox(height: 4),
                                         Text(
-                                          unit.neighborhood,
+                                          unit.bairro ?? '',
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
                                           style: const TextStyle(

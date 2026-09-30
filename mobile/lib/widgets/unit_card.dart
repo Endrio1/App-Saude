@@ -115,11 +115,11 @@ class UnitCard extends StatelessWidget {
                   color: Color(0xFF1E293B),
                 ),
               ),
-              if (unit.tradeName != null && unit.tradeName != unit.name)
+              if (unit.cnes != null)
                 Padding(
                   padding: const EdgeInsets.only(top: 2.0),
                   child: Text(
-                    unit.name,
+                    'CNES: ${unit.cnes}',
                     style: TextStyle(fontSize: 13, color: Colors.grey.shade600),
                   ),
                 ),
@@ -142,36 +142,37 @@ class UnitCard extends StatelessWidget {
               const SizedBox(height: 6),
 
               // Horário
-              Row(
-                children: [
-                  Icon(
-                    unit.is24Hours ? Icons.all_inclusive : Icons.access_time,
-                    size: 16,
-                    color: unit.is24Hours ? Colors.green.shade700 : Colors.grey.shade600,
-                  ),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      unit.openingHours,
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: unit.is24Hours ? FontWeight.w600 : FontWeight.normal,
-                        color: unit.is24Hours ? Colors.green.shade800 : Colors.grey.shade700,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+              if (unit.horarioFuncionamento != null)
+                Row(
+                  children: [
+                    Icon(
+                      unit.is24h ? Icons.all_inclusive : Icons.access_time,
+                      size: 16,
+                      color: unit.is24h ? Colors.green.shade700 : Colors.grey.shade600,
                     ),
-                  ),
-                ],
-              ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        unit.horarioFuncionamento!,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: unit.is24h ? FontWeight.w600 : FontWeight.normal,
+                          color: unit.is24h ? Colors.green.shade800 : Colors.grey.shade700,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
+                ),
               const SizedBox(height: 12),
 
               // Botões de Ação Rápida
               Row(
                 children: [
-                  if (unit.phone != null) ...[
+                  if (unit.telefone != null) ...[
                     OutlinedButton.icon(
-                      onPressed: () => _callPhone(unit.phone!),
+                      onPressed: () => _callPhone(unit.telefone!),
                       icon: const Icon(Icons.call, size: 16),
                       label: const Text('Ligar', style: TextStyle(fontSize: 13)),
                       style: OutlinedButton.styleFrom(
@@ -182,16 +183,17 @@ class UnitCard extends StatelessWidget {
                     ),
                     const SizedBox(width: 8),
                   ],
-                  ElevatedButton.icon(
-                    onPressed: () => _launchMaps(unit.latitude, unit.longitude, unit.displayName),
-                    icon: const Icon(Icons.directions, size: 16),
-                    label: const Text('Como Chegar', style: TextStyle(fontSize: 13)),
-                    style: ElevatedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                      minimumSize: Size.zero,
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  if (unit.latitude != null && unit.longitude != null)
+                    ElevatedButton.icon(
+                      onPressed: () => _launchMaps(unit.latitude!, unit.longitude!, unit.displayName),
+                      icon: const Icon(Icons.directions, size: 16),
+                      label: const Text('Como Chegar', style: TextStyle(fontSize: 13)),
+                      style: ElevatedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
                     ),
-                  ),
                   const Spacer(),
                   Icon(Icons.arrow_forward_ios, size: 14, color: Colors.grey.shade400),
                 ],

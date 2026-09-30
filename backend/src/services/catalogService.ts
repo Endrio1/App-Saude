@@ -5,12 +5,12 @@ export class CatalogService {
    * Retorna todas as vacinas cadastradas e quantas unidades a possuem em estoque
    */
   async getVaccines() {
-    const vaccines = await prisma.vaccine.findMany({
+    const vaccines = await prisma.vacina.findMany({
       orderBy: { name: 'asc' },
       include: {
         _count: {
           select: {
-            healthUnits: {
+            unidades: {
               where: { inStock: true },
             },
           },
@@ -23,7 +23,7 @@ export class CatalogService {
       name: v.name,
       targetGroup: v.targetGroup,
       description: v.description,
-      availableUnitsCount: v._count.healthUnits,
+      availableUnitsCount: v._count.unidades,
     }));
   }
 
@@ -31,13 +31,13 @@ export class CatalogService {
    * Retorna todas as unidades que possuem uma vacina específica em estoque
    */
   async getUnitsByVaccine(vaccineId: string) {
-    const vaccine = await prisma.vaccine.findUnique({
+    const vaccine = await prisma.vacina.findUnique({
       where: { id: vaccineId },
       include: {
-        healthUnits: {
+        unidades: {
           where: { inStock: true },
           include: {
-            healthUnit: true,
+            unidade: true,
           },
         },
       },
@@ -52,21 +52,19 @@ export class CatalogService {
         targetGroup: vaccine.targetGroup,
         description: vaccine.description,
       },
-      units: vaccine.healthUnits.map((hu) => ({
-        id: hu.healthUnit.id,
-        name: hu.healthUnit.name,
-        tradeName: hu.healthUnit.tradeName,
-        type: hu.healthUnit.type,
-        address: hu.healthUnit.address,
-        number: hu.healthUnit.number,
-        neighborhood: hu.healthUnit.neighborhood,
-        city: hu.healthUnit.city,
-        state: hu.healthUnit.state,
-        phone: hu.healthUnit.phone,
-        openingHours: hu.healthUnit.openingHours,
-        is24Hours: hu.healthUnit.is24Hours,
-        latitude: hu.healthUnit.latitude,
-        longitude: hu.healthUnit.longitude,
+      units: vaccine.unidades.map((usv) => ({
+        id: Number(usv.unidade.id),
+        cnes: usv.unidade.cnes,
+        nome: usv.unidade.nome,
+        tipo: usv.unidade.tipo,
+        endereco: usv.unidade.endereco,
+        bairro: usv.unidade.bairro,
+        cep: usv.unidade.cep,
+        telefone: usv.unidade.telefone,
+        horarioFuncionamento: usv.unidade.horarioFuncionamento,
+        is24h: usv.unidade.is24h,
+        latitude: usv.unidade.latitude,
+        longitude: usv.unidade.longitude,
       })),
     };
   }
@@ -75,12 +73,12 @@ export class CatalogService {
    * Retorna todos os serviços de saúde categorizados
    */
   async getServices() {
-    const services = await prisma.service.findMany({
+    const services = await prisma.servico.findMany({
       orderBy: [{ category: 'asc' }, { name: 'asc' }],
       include: {
         _count: {
           select: {
-            healthUnits: {
+            unidades: {
               where: { isAvailable: true },
             },
           },
@@ -93,7 +91,7 @@ export class CatalogService {
       name: s.name,
       category: s.category,
       description: s.description,
-      availableUnitsCount: s._count.healthUnits,
+      availableUnitsCount: s._count.unidades,
     }));
   }
 
@@ -101,13 +99,13 @@ export class CatalogService {
    * Retorna todas as unidades que ofertam determinado serviço
    */
   async getUnitsByService(serviceId: string) {
-    const service = await prisma.service.findUnique({
+    const service = await prisma.servico.findUnique({
       where: { id: serviceId },
       include: {
-        healthUnits: {
+        unidades: {
           where: { isAvailable: true },
           include: {
-            healthUnit: true,
+            unidade: true,
           },
         },
       },
@@ -122,22 +120,20 @@ export class CatalogService {
         category: service.category,
         description: service.description,
       },
-      units: service.healthUnits.map((hu) => ({
-        id: hu.healthUnit.id,
-        name: hu.healthUnit.name,
-        tradeName: hu.healthUnit.tradeName,
-        type: hu.healthUnit.type,
-        address: hu.healthUnit.address,
-        number: hu.healthUnit.number,
-        neighborhood: hu.healthUnit.neighborhood,
-        city: hu.healthUnit.city,
-        state: hu.healthUnit.state,
-        phone: hu.healthUnit.phone,
-        openingHours: hu.healthUnit.openingHours,
-        is24Hours: hu.healthUnit.is24Hours,
-        latitude: hu.healthUnit.latitude,
-        longitude: hu.healthUnit.longitude,
-        notes: hu.notes,
+      units: service.unidades.map((uss) => ({
+        id: Number(uss.unidade.id),
+        cnes: uss.unidade.cnes,
+        nome: uss.unidade.nome,
+        tipo: uss.unidade.tipo,
+        endereco: uss.unidade.endereco,
+        bairro: uss.unidade.bairro,
+        cep: uss.unidade.cep,
+        telefone: uss.unidade.telefone,
+        horarioFuncionamento: uss.unidade.horarioFuncionamento,
+        is24h: uss.unidade.is24h,
+        latitude: uss.unidade.latitude,
+        longitude: uss.unidade.longitude,
+        notes: uss.notes,
       })),
     };
   }

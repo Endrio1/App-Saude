@@ -1,5 +1,4 @@
 import { Request, Response } from 'express';
-import { HealthUnitType } from '@prisma/client';
 import { z } from 'zod';
 import { healthUnitService } from '../services/healthUnitService';
 
@@ -7,7 +6,7 @@ const nearbyQuerySchema = z.object({
   latitude: z.coerce.number().min(-90).max(90),
   longitude: z.coerce.number().min(-180).max(180),
   radiusKm: z.coerce.number().positive().max(200).optional().default(30),
-  type: z.nativeEnum(HealthUnitType).optional(),
+  tipo: z.string().optional(),
   serviceId: z.string().uuid().optional(),
   vaccineId: z.string().uuid().optional(),
   search: z.string().optional(),
@@ -51,7 +50,14 @@ export class HealthUnitController {
    */
   async getById(req: Request, res: Response) {
     try {
-      const { id } = req.params;
+      const id = parseInt(req.params.id, 10);
+      if (isNaN(id)) {
+        return res.status(400).json({
+          success: false,
+          error: 'ID da unidade inválido. Deve ser um número inteiro.',
+        });
+      }
+
       const unit = await healthUnitService.getUnitById(id);
 
       if (!unit) {

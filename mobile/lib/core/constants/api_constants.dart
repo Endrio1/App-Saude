@@ -1,23 +1,7 @@
-import 'dart:io' show Platform;
-import 'package:flutter/foundation.dart' show kIsWeb;
-
 class ApiConstants {
-  // Configuração inteligente de host conforme a plataforma em execução
+  // Configuração padrão da URL da API (compatível com adb reverse USB no Android e localmente)
   static String get defaultBaseUrl {
-    if (kIsWeb) {
-      return 'http://localhost:3000/api';
-    }
-    try {
-      if (Platform.isAndroid) {
-        // 10.0.2.2 é o alias padrão do Android Emulator para o localhost da máquina host
-        return 'http://10.0.2.2:3000/api';
-      } else if (Platform.isIOS) {
-        return 'http://localhost:3000/api';
-      }
-    } catch (_) {
-      // Fallback
-    }
-    return 'http://localhost:3000/api';
+    return 'http://127.0.0.1:3000/api';
   }
 
   // Endpoints da API

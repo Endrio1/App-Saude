@@ -76,16 +76,40 @@ class _MapScreenState extends State<MapScreen> {
   Future<void> _fetchUnits() async {
     if (_userLocation == null) return;
     try {
-      final units = await _apiService.fetchNearbyUnits(
+      var units = await _apiService.fetchNearbyUnits(
         latitude: _userLocation!.latitude,
         longitude: _userLocation!.longitude,
         radiusKm: 30.0,
-        type: _selectedType,
+        tipo: _selectedType,
       );
+
+      // Se não encontrou unidades no raio do GPS (ex.: testando fora de Santarém), busca em Santarém
+      if (units.isEmpty) {
+        units = await _apiService.fetchNearbyUnits(
+          latitude: -2.4431,
+          longitude: -54.7086,
+          radiusKm: 50.0,
+          tipo: _selectedType,
+        );
+      }
+
       setState(() {
         _units = units;
         _isLoading = false;
       });
+
+      if (units.isNotEmpty && _mapController.isCompleted) {
+        final controller = await _mapController.future;
+        final targetUnit = units.firstWhere((u) => u.latitude != null && u.longitude != null, orElse: () => units.first);
+        if (targetUnit.latitude != null && targetUnit.longitude != null) {
+          controller.animateCamera(
+            CameraUpdate.newLatLngZoom(
+              LatLng(targetUnit.latitude!, targetUnit.longitude!),
+              13.5,
+            ),
+          );
+        }
+      }
     } catch (e) {
       setState(() {
         _errorMessage = 'Erro ao buscar unidades: $e';
@@ -202,7 +226,7 @@ class _MapScreenState extends State<MapScreen> {
                 ],
               ),
             ],
-            if (unit.is24Hours) ...[
+            if (unit.is24h) ...[
               const SizedBox(height: 4),
               Row(
                 children: [
@@ -218,7 +242,7 @@ class _MapScreenState extends State<MapScreen> {
                   ),
                 ],
               ),
-            ] else ...[
+            ] else if (unit.horarioFuncionamento != null) ...[
               const SizedBox(height: 4),
               Row(
                 children: [
@@ -226,7 +250,7 @@ class _MapScreenState extends State<MapScreen> {
                   const SizedBox(width: 4),
                   Expanded(
                     child: Text(
-                      unit.openingHours,
+                      unit.horarioFuncionamento!,
                       style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
                     ),
                   ),
@@ -281,17 +305,28 @@ class _MapScreenState extends State<MapScreen> {
       );
     }
 
-    // Marcadores das unidades
+    // Marcadores das unidades (só as que têm coordenadas)
     final filtered = _selectedType == 'TODAS'
         ? _units
-        : _units.where((u) => u.type == _selectedType).toList();
+        : _units.where((u) {
+            final t = u.tipo?.toUpperCase() ?? '';
+            if (_selectedType == 'UBS') {
+              return t == 'UBS' || t == 'USF' || t == 'CENTRO_DE_SAUDE' || t == 'POSTO_DE_SAUDE';
+            } else if (_selectedType == 'UPA') {
+              return t == 'UPA' || u.is24h;
+            } else if (_selectedType == 'HOSPITAL') {
+              return t == 'HOSPITAL';
+            }
+            return t == _selectedType;
+          }).toList();
 
     for (final unit in filtered) {
-      final hue = _markerHueForType(unit.type);
+      if (unit.latitude == null || unit.longitude == null) continue;
+      final hue = _markerHueForType(unit.tipo, unit.is24h);
       markers.add(
         Marker(
           markerId: MarkerId('unit_${unit.id}'),
-          position: LatLng(unit.latitude, unit.longitude),
+          position: LatLng(unit.latitude!, unit.longitude!),
           icon: BitmapDescriptor.defaultMarkerWithHue(hue),
           onTap: () => _onMarkerTap(unit),
         ),
@@ -301,16 +336,19 @@ class _MapScreenState extends State<MapScreen> {
     return markers;
   }
 
-  double _markerHueForType(String type) {
-    switch (type) {
-      case 'UBS':
-        return BitmapDescriptor.hueGreen;
-      case 'UPA':
-        return BitmapDescriptor.hueOrange;
-      case 'HOSPITAL':
-        return BitmapDescriptor.hueRed;
-      default:
-        return BitmapDescriptor.hueAzure;
+  double _markerHueForType(String? tipo, bool is24h) {
+    final t = tipo?.toUpperCase() ?? '';
+    if (t == 'UPA' || (is24h && t != 'HOSPITAL')) {
+      return BitmapDescriptor.hueOrange;
+    } else if (t == 'HOSPITAL') {
+      return BitmapDescriptor.hueRed;
+    } else if (t == 'SAMU') {
+      return BitmapDescriptor.hueRose;
+    } else if (t == 'CAPS' || t == 'CENTRO_DE_REFERENCIA') {
+      return BitmapDescriptor.hueViolet;
+    } else {
+      // UBS, USF, CENTRO_DE_SAUDE, POSTO_DE_SAUDE
+      return BitmapDescriptor.hueGreen;
     }
   }
 
@@ -344,7 +382,11 @@ class _MapScreenState extends State<MapScreen> {
                       myLocationEnabled: false,
                       myLocationButtonEnabled: false,
                       zoomControlsEnabled: false,
-                      onMapCreated: (controller) => _mapController.complete(controller),
+                      onMapCreated: (controller) {
+                        if (!_mapController.isCompleted) {
+                          _mapController.complete(controller);
+                        }
+                      },
                       markers: _buildMarkers(),
                     ),
 

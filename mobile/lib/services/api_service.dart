@@ -95,7 +95,7 @@ class ApiService {
     required double latitude,
     required double longitude,
     double radiusKm = 30,
-    String? type,
+    String? tipo,
     String? search,
   }) async {
     final baseUrl = await _getBaseUrl();
@@ -103,7 +103,7 @@ class ApiService {
       'latitude': latitude.toString(),
       'longitude': longitude.toString(),
       'radiusKm': radiusKm.toString(),
-      if (type != null && type.isNotEmpty && type != 'TODAS') 'type': type,
+      if (tipo != null && tipo.isNotEmpty && tipo != 'TODAS') 'tipo': tipo,
       if (search != null && search.trim().isNotEmpty) 'search': search.trim(),
     };
 
@@ -129,7 +129,7 @@ class ApiService {
   /**
    * Obtém detalhes completos de uma unidade específica (serviços e vacinas)
    */
-  Future<HealthUnitDetail> fetchUnitDetail(String id) async {
+  Future<HealthUnitDetail> fetchUnitDetail(int id) async {
     final baseUrl = await _getBaseUrl();
     final uri = Uri.parse('$baseUrl${ApiConstants.unitDetailEndpoint}/$id');
 

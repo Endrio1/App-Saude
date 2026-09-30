@@ -1,53 +1,48 @@
 import 'package:flutter/material.dart';
 
 class HealthUnit {
-  final String id;
-  final String name;
-  final String? tradeName;
-  final String type; // UBS, UPA, HOSPITAL, POLICLINICA, CAPS, MATERNIDADE
-  final String address;
-  final String? number;
-  final String neighborhood;
-  final String city;
-  final String state;
-  final String? zipCode;
-  final String? phone;
-  final String? emergencyPhone;
-  final String openingHours;
-  final bool is24Hours;
-  final double latitude;
-  final double longitude;
+  final int id;
+  final String? cnes;
+  final String nome;
+  final String? tipo; // UBS, UPA, HOSPITAL, POLICLINICA, CAPS, MATERNIDADE
+  final String? endereco;
+  final String? bairro;
+  final String? cep;
+  final String? telefone;
+  final String? horarioFuncionamento;
+  final bool is24h;
+  final double? latitude;
+  final double? longitude;
   final double? distanceKm;
 
   HealthUnit({
     required this.id,
-    required this.name,
-    this.tradeName,
-    required this.type,
-    required this.address,
-    this.number,
-    required this.neighborhood,
-    required this.city,
-    required this.state,
-    this.zipCode,
-    this.phone,
-    this.emergencyPhone,
-    required this.openingHours,
-    required this.is24Hours,
-    required this.latitude,
-    required this.longitude,
+    this.cnes,
+    required this.nome,
+    this.tipo,
+    this.endereco,
+    this.bairro,
+    this.cep,
+    this.telefone,
+    this.horarioFuncionamento,
+    this.is24h = false,
+    this.latitude,
+    this.longitude,
     this.distanceKm,
   });
 
-  String get displayName => tradeName ?? name;
+  String get displayName => nome;
 
   String get formattedAddress {
-    final numStr = number != null ? ', $number' : '';
-    return '$address$numStr - $neighborhood, $city - $state';
+    final parts = <String>[];
+    if (endereco != null && endereco!.isNotEmpty) parts.add(endereco!);
+    if (bairro != null && bairro!.isNotEmpty) parts.add(bairro!);
+    if (cep != null && cep!.isNotEmpty) parts.add('CEP: $cep');
+    return parts.isNotEmpty ? parts.join(' - ') : 'Endereço não informado';
   }
 
   String get typeLabel {
-    switch (type) {
+    switch (tipo) {
       case 'UBS':
         return 'UBS - Posto de Saúde';
       case 'UPA':
@@ -61,12 +56,12 @@ class HealthUnit {
       case 'MATERNIDADE':
         return 'Maternidade';
       default:
-        return type;
+        return tipo ?? 'Unidade de Saúde';
     }
   }
 
   Color get typeColor {
-    switch (type) {
+    switch (tipo) {
       case 'UBS':
         return const Color(0xFF2E7D32); // Verde
       case 'UPA':
@@ -79,7 +74,7 @@ class HealthUnit {
   }
 
   Color get typeBgColor {
-    switch (type) {
+    switch (tipo) {
       case 'UBS':
         return const Color(0xFFE8F5E9);
       case 'UPA':
@@ -93,22 +88,18 @@ class HealthUnit {
 
   factory HealthUnit.fromJson(Map<String, dynamic> json) {
     return HealthUnit(
-      id: json['id'] as String,
-      name: json['name'] as String,
-      tradeName: json['tradeName'] as String?,
-      type: json['type'] as String,
-      address: json['address'] as String,
-      number: json['number'] as String?,
-      neighborhood: json['neighborhood'] as String,
-      city: json['city'] as String,
-      state: json['state'] as String,
-      zipCode: json['zipCode'] as String?,
-      phone: json['phone'] as String?,
-      emergencyPhone: json['emergencyPhone'] as String?,
-      openingHours: json['openingHours'] as String,
-      is24Hours: json['is24Hours'] as bool? ?? false,
-      latitude: (json['latitude'] as num).toDouble(),
-      longitude: (json['longitude'] as num).toDouble(),
+      id: json['id'] is int ? json['id'] as int : int.parse(json['id'].toString()),
+      cnes: json['cnes'] as String?,
+      nome: json['nome'] as String,
+      tipo: json['tipo'] as String?,
+      endereco: json['endereco'] as String?,
+      bairro: json['bairro'] as String?,
+      cep: json['cep'] as String?,
+      telefone: json['telefone'] as String?,
+      horarioFuncionamento: json['horarioFuncionamento'] as String?,
+      is24h: json['is24h'] as bool? ?? false,
+      latitude: json['latitude'] != null ? (json['latitude'] as num).toDouble() : null,
+      longitude: json['longitude'] != null ? (json['longitude'] as num).toDouble() : null,
       distanceKm: json['distanceKm'] != null ? (json['distanceKm'] as num).toDouble() : null,
     );
   }
@@ -172,21 +163,17 @@ class HealthUnitDetail extends HealthUnit {
 
   HealthUnitDetail({
     required super.id,
-    required super.name,
-    super.tradeName,
-    required super.type,
-    required super.address,
-    super.number,
-    required super.neighborhood,
-    required super.city,
-    required super.state,
-    super.zipCode,
-    super.phone,
-    super.emergencyPhone,
-    required super.openingHours,
-    required super.is24Hours,
-    required super.latitude,
-    required super.longitude,
+    super.cnes,
+    required super.nome,
+    super.tipo,
+    super.endereco,
+    super.bairro,
+    super.cep,
+    super.telefone,
+    super.horarioFuncionamento,
+    super.is24h,
+    super.latitude,
+    super.longitude,
     super.distanceKm,
     required this.services,
     required this.vaccines,
@@ -197,22 +184,18 @@ class HealthUnitDetail extends HealthUnit {
     final rawVaccines = json['vaccines'] as List<dynamic>? ?? [];
 
     return HealthUnitDetail(
-      id: json['id'] as String,
-      name: json['name'] as String,
-      tradeName: json['tradeName'] as String?,
-      type: json['type'] as String,
-      address: json['address'] as String,
-      number: json['number'] as String?,
-      neighborhood: json['neighborhood'] as String,
-      city: json['city'] as String,
-      state: json['state'] as String,
-      zipCode: json['zipCode'] as String?,
-      phone: json['phone'] as String?,
-      emergencyPhone: json['emergencyPhone'] as String?,
-      openingHours: json['openingHours'] as String,
-      is24Hours: json['is24Hours'] as bool? ?? false,
-      latitude: (json['latitude'] as num).toDouble(),
-      longitude: (json['longitude'] as num).toDouble(),
+      id: json['id'] is int ? json['id'] as int : int.parse(json['id'].toString()),
+      cnes: json['cnes'] as String?,
+      nome: json['nome'] as String,
+      tipo: json['tipo'] as String?,
+      endereco: json['endereco'] as String?,
+      bairro: json['bairro'] as String?,
+      cep: json['cep'] as String?,
+      telefone: json['telefone'] as String?,
+      horarioFuncionamento: json['horarioFuncionamento'] as String?,
+      is24h: json['is24h'] as bool? ?? false,
+      latitude: json['latitude'] != null ? (json['latitude'] as num).toDouble() : null,
+      longitude: json['longitude'] != null ? (json['longitude'] as num).toDouble() : null,
       distanceKm: json['distanceKm'] != null ? (json['distanceKm'] as num).toDouble() : null,
       services: rawServices.map((s) => UnitService.fromJson(s as Map<String, dynamic>)).toList(),
       vaccines: rawVaccines.map((v) => UnitVaccine.fromJson(v as Map<String, dynamic>)).toList(),

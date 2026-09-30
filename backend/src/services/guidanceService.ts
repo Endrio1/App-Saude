@@ -1,4 +1,3 @@
-import { HealthUnitType } from '@prisma/client';
 import { SYMPTOMS_CATALOG, SymptomItem } from '../data/symptomsKnowledge';
 import { healthUnitService, UnitWithDistance } from './healthUnitService';
 
@@ -36,6 +35,16 @@ export interface GuidanceResult {
   disclaimer: string;
   recommendedUnits: UnitWithDistance[];
 }
+
+// Tipos de unidade mapeados para a nova coluna `tipo` (VARCHAR livre)
+const UNIT_TYPES = {
+  UBS: 'UBS',
+  UPA: 'UPA',
+  HOSPITAL: 'HOSPITAL',
+  POLICLINICA: 'POLICLINICA',
+  CAPS: 'CAPS',
+  MATERNIDADE: 'MATERNIDADE',
+} as const;
 
 export class GuidanceService {
   /**
@@ -82,7 +91,7 @@ export class GuidanceService {
     const hasUrgent = matchedSymptoms.some((s) => s.severity === 'URGENT');
 
     let level: CareGuidanceLevel;
-    let targetUnitTypes: HealthUnitType[];
+    let targetUnitTypes: string[];
     let title: string;
     let subtitle: string;
     let explanation: string;
@@ -104,7 +113,7 @@ export class GuidanceService {
       emergencyPhoneShortcut = '192';
       explanation =
         'Você selecionou um ou mais sintomas que indicam risco imediato de complicação ou agravo à vida. É fundamental buscar auxílio médico hospitalar com máxima agilidade.';
-      targetUnitTypes = [HealthUnitType.HOSPITAL, HealthUnitType.UPA];
+      targetUnitTypes = [UNIT_TYPES.HOSPITAL, UNIT_TYPES.UPA];
       guidelines = [
         'Ligue para o SAMU 192 imediatamente ou dirija-se ao Pronto-Socorro Hospitalar mais próximo.',
         'Não tente dirigir veículos se estiver sentindo tonturas, dores no peito ou fraqueza súbita.',
@@ -124,7 +133,7 @@ export class GuidanceService {
       emergencyPhoneShortcut = '192';
       explanation =
         'Seus sintomas indicam uma situação aguda (como febre alta refratária, dor intensa repentina ou ferimento recente) que necessita de avaliação rápida, exames pontuais e medicação na UPA.';
-      targetUnitTypes = [HealthUnitType.UPA, HealthUnitType.HOSPITAL];
+      targetUnitTypes = [UNIT_TYPES.UPA, UNIT_TYPES.HOSPITAL];
       guidelines = [
         'Dirija-se a uma UPA 24 horas aberta.',
         'Se houver piora brusca, falta de ar intensa ou perda de consciência, acione o SAMU 192.',
@@ -142,7 +151,7 @@ export class GuidanceService {
       recommendedFacilityType = 'UBS / Posto de Saúde';
       explanation =
         'Os sintomas informados são de evolução mais branda ou correspondem a cuidados preventivos e rotineiros. A UBS do seu bairro é o local mais preparado para o acolhimento humanizado, receitas e acompanhamento continuado.';
-      targetUnitTypes = [HealthUnitType.UBS, HealthUnitType.POLICLINICA];
+      targetUnitTypes = [UNIT_TYPES.UBS, UNIT_TYPES.POLICLINICA];
       guidelines = [
         'Procure a Unidade Básica de Saúde (UBS/Posto de Saúde) mais próxima de sua residência.',
         'Verifique os horários de atendimento da unidade (geralmente das 07:00 às 19:00).',
@@ -158,7 +167,7 @@ export class GuidanceService {
         healthUnitService.findNearby({
           latitude,
           longitude,
-          type: unitType,
+          tipo: unitType,
           radiusKm,
           limit: 5,
         })

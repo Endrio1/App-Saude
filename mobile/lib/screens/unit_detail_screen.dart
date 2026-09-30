@@ -11,7 +11,7 @@ import '../services/location_service.dart';
 import 'map_screen.dart';
 
 class UnitDetailScreen extends StatefulWidget {
-  final String unitId;
+  final int unitId;
   final HealthUnit? initialUnit;
 
   const UnitDetailScreen({
@@ -92,17 +92,19 @@ class _UnitDetailScreenState extends State<UnitDetailScreen> {
                       _buildHeaderCard(unit),
                       const SizedBox(height: 16),
 
-                      // Mini-Mapa da Unidade
-                      _buildMiniMap(unit),
-                      const SizedBox(height: 16),
+                      // Mini-Mapa da Unidade (só se tiver coordenadas)
+                      if (unit.latitude != null && unit.longitude != null) ...[
+                        _buildMiniMap(unit),
+                        const SizedBox(height: 16),
+                      ],
 
                       // Botões de Ação
                       Row(
                         children: [
-                          if (unit.phone != null) ...[
+                          if (unit.telefone != null) ...[
                             Expanded(
                               child: ElevatedButton.icon(
-                                onPressed: () => _callPhone(unit.phone!),
+                                onPressed: () => _callPhone(unit.telefone!),
                                 icon: const Icon(Icons.call),
                                 label: const Text('Ligar'),
                                 style: ElevatedButton.styleFrom(
@@ -113,17 +115,18 @@ class _UnitDetailScreenState extends State<UnitDetailScreen> {
                             ),
                             const SizedBox(width: 8),
                           ],
-                          Expanded(
-                            child: OutlinedButton.icon(
-                              onPressed: () => _launchMaps(unit.latitude, unit.longitude, unit.displayName),
-                              icon: const Icon(Icons.directions),
-                              label: const Text('Rota'),
-                              style: OutlinedButton.styleFrom(
-                                foregroundColor: AppTheme.primaryTeal,
-                                side: const BorderSide(color: AppTheme.primaryTeal),
+                          if (unit.latitude != null && unit.longitude != null)
+                            Expanded(
+                              child: OutlinedButton.icon(
+                                onPressed: () => _launchMaps(unit.latitude!, unit.longitude!, unit.displayName),
+                                icon: const Icon(Icons.directions),
+                                label: const Text('Rota'),
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: AppTheme.primaryTeal,
+                                  side: const BorderSide(color: AppTheme.primaryTeal),
+                                ),
                               ),
                             ),
-                          ),
                         ],
                       ),
                       const SizedBox(height: 20),
@@ -170,7 +173,7 @@ class _UnitDetailScreenState extends State<UnitDetailScreen> {
   }
 
   Widget _buildMiniMap(HealthUnit unit) {
-    final unitLatLng = LatLng(unit.latitude, unit.longitude);
+    final unitLatLng = LatLng(unit.latitude!, unit.longitude!);
 
     return GestureDetector(
       onTap: () {
@@ -180,8 +183,8 @@ class _UnitDetailScreenState extends State<UnitDetailScreen> {
             builder: (_) => MapScreen(
               preloadedUnits: [unit],
               initialLocation: UserLocation(
-                latitude: unit.latitude,
-                longitude: unit.longitude,
+                latitude: unit.latitude!,
+                longitude: unit.longitude!,
               ),
             ),
           ),
@@ -278,7 +281,7 @@ class _UnitDetailScreenState extends State<UnitDetailScreen> {
                 ),
               ),
               const Spacer(),
-              if (unit.is24Hours)
+              if (unit.is24h)
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                   decoration: BoxDecoration(
@@ -313,11 +316,11 @@ class _UnitDetailScreenState extends State<UnitDetailScreen> {
               color: Color(0xFF1E293B),
             ),
           ),
-          if (unit.tradeName != null && unit.tradeName != unit.name)
+          if (unit.cnes != null)
             Padding(
               padding: const EdgeInsets.only(top: 4.0),
               child: Text(
-                'Nome oficial: ${unit.name}',
+                'CNES: ${unit.cnes}',
                 style: TextStyle(fontSize: 13, color: Colors.grey.shade600),
               ),
             ),
@@ -360,26 +363,29 @@ class _UnitDetailScreenState extends State<UnitDetailScreen> {
               ),
             ],
           ),
-          const Divider(height: 20),
 
           // Horário
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Icon(Icons.access_time, size: 20, color: AppTheme.primaryTeal),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text('Horário de Funcionamento', style: TextStyle(fontSize: 12, color: Colors.grey, fontWeight: FontWeight.bold)),
-                    Text(unit.openingHours, style: const TextStyle(fontSize: 14)),
-                  ],
+          if (unit.horarioFuncionamento != null) ...[
+            const Divider(height: 20),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Icon(Icons.access_time, size: 20, color: AppTheme.primaryTeal),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('Horário de Funcionamento', style: TextStyle(fontSize: 12, color: Colors.grey, fontWeight: FontWeight.bold)),
+                      Text(unit.horarioFuncionamento!, style: const TextStyle(fontSize: 14)),
+                    ],
+                  ),
                 ),
-              ),
-            ],
-          ),
-          if (unit.phone != null) ...[
+              ],
+            ),
+          ],
+
+          if (unit.telefone != null) ...[
             const Divider(height: 20),
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -391,7 +397,7 @@ class _UnitDetailScreenState extends State<UnitDetailScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       const Text('Telefone da Unidade', style: TextStyle(fontSize: 12, color: Colors.grey, fontWeight: FontWeight.bold)),
-                      Text(unit.phone!, style: const TextStyle(fontSize: 14)),
+                      Text(unit.telefone!, style: const TextStyle(fontSize: 14)),
                     ],
                   ),
                 ),
