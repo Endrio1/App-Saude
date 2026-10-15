@@ -14,6 +14,23 @@ const nearbyQuerySchema = z.object({
 });
 
 export class HealthUnitController {
+  /** GET /api/units/catalog — full catalog with conditional ETag refresh. */
+  async getCatalog(req: Request, res: Response) {
+    try {
+      const units = await healthUnitService.getCatalog();
+      const { createHash } = await import('crypto');
+      const body = JSON.stringify(units);
+      const etag = `W/\"${createHash('sha256').update(body).digest('hex')}\"`;
+      res.setHeader('ETag', etag);
+      res.setHeader('Cache-Control', 'no-cache');
+      if (req.headers['if-none-match'] === etag) return res.status(304).end();
+      return res.json({ success: true, data: units });
+    } catch (error) {
+      console.error('Erro ao sincronizar catálogo de unidades:', error);
+      return res.status(500).json({ success: false, error: 'Erro ao sincronizar unidades.' });
+    }
+  }
+
   /**
    * GET /api/units/nearby
    * Busca unidades no raio de distância do usuário
@@ -50,11 +67,14 @@ export class HealthUnitController {
    */
   async getById(req: Request, res: Response) {
     try {
-      const id = parseInt(req.params.id, 10);
-      if (isNaN(id)) {
+      let id: bigint;
+      try {
+        if (!/^\d+$/.test(req.params.id)) throw new Error('invalid id');
+        id = BigInt(req.params.id);
+      } catch {
         return res.status(400).json({
           success: false,
-          error: 'ID da unidade inválido. Deve ser um número inteiro.',
+          error: 'ID da unidade inválido. Deve ser um número inteiro positivo.',
         });
       }
 

@@ -1,7 +1,7 @@
 class ApiConstants {
-  // Configuração padrão da URL da API (compatível com adb reverse USB no Android e localmente)
+  // Endereço da máquina host visto pelo emulador Android.
   static String get defaultBaseUrl {
-    return 'http://127.0.0.1:3000/api';
+    return 'http://10.0.2.2:3000/api';
   }
 
   // Endpoints da API

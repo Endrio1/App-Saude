@@ -6,8 +6,8 @@ import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../core/theme/app_theme.dart';
 import '../models/health_unit.dart';
-import '../services/api_service.dart';
 import '../services/location_service.dart';
+import '../services/local_catalog_service.dart';
 import 'map_screen.dart';
 
 class UnitDetailScreen extends StatefulWidget {
@@ -25,7 +25,6 @@ class UnitDetailScreen extends StatefulWidget {
 }
 
 class _UnitDetailScreenState extends State<UnitDetailScreen> {
-  final ApiService _apiService = ApiService();
   bool _isLoading = true;
   String? _errorMessage;
   HealthUnitDetail? _unitDetail;
@@ -38,22 +37,26 @@ class _UnitDetailScreenState extends State<UnitDetailScreen> {
 
   Future<void> _loadDetails() async {
     try {
-      final detail = await _apiService.fetchUnitDetail(widget.unitId);
+      final detail =
+          await LocalCatalogService.instance.readUnitDetail(widget.unitId);
       setState(() {
         _unitDetail = detail;
         _isLoading = false;
       });
     } catch (e) {
       setState(() {
-        _errorMessage = 'Erro ao carregar detalhes completos: $e';
+        _errorMessage =
+            'Os detalhes desta unidade ainda não estão disponíveis no catálogo local.';
         _isLoading = false;
       });
     }
   }
 
-  Future<void> _launchMaps(double lat, double lng, String label) async {
-    final encodedLabel = Uri.encodeComponent(label);
-    final uri = Uri.parse('https://www.google.com/maps/search/?api=1&query=$lat,$lng($encodedLabel)');
+  Future<void> _launchMaps(double? lat, double? lng, String label, String? address) async {
+    final query = lat != null && lng != null
+        ? '$lat,$lng (${Uri.encodeComponent(label)})'
+        : Uri.encodeComponent('$label ${address ?? ''} Santarém PA');
+    final uri = Uri.parse('https://www.google.com/maps/search/?api=1&query=$query');
     try {
       if (await canLaunchUrl(uri)) {
         await launchUrl(uri, mode: LaunchMode.externalApplication);
@@ -80,7 +83,8 @@ class _UnitDetailScreenState extends State<UnitDetailScreen> {
         title: Text(unit?.displayName ?? 'Detalhes da Unidade'),
       ),
       body: _isLoading && unit == null
-          ? const Center(child: CircularProgressIndicator(color: AppTheme.primaryTeal))
+          ? const Center(
+              child: CircularProgressIndicator(color: AppTheme.primaryTeal))
           : unit == null
               ? Center(child: Text(_errorMessage ?? 'Unidade não encontrada'))
               : SingleChildScrollView(
@@ -115,15 +119,19 @@ class _UnitDetailScreenState extends State<UnitDetailScreen> {
                             ),
                             const SizedBox(width: 8),
                           ],
-                          if (unit.latitude != null && unit.longitude != null)
+                          if ((unit.latitude != null && unit.longitude != null) ||
+                              (unit.endereco?.isNotEmpty ?? false))
                             Expanded(
                               child: OutlinedButton.icon(
-                                onPressed: () => _launchMaps(unit.latitude!, unit.longitude!, unit.displayName),
+                                onPressed: () => _launchMaps(
+                                  unit.latitude, unit.longitude, unit.displayName, unit.endereco,
+                                ),
                                 icon: const Icon(Icons.directions),
                                 label: const Text('Rota'),
                                 style: OutlinedButton.styleFrom(
                                   foregroundColor: AppTheme.primaryTeal,
-                                  side: const BorderSide(color: AppTheme.primaryTeal),
+                                  side: const BorderSide(
+                                      color: AppTheme.primaryTeal),
                                 ),
                               ),
                             ),
@@ -154,12 +162,16 @@ class _UnitDetailScreenState extends State<UnitDetailScreen> {
                         child: Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Icon(Icons.info_outline, size: 18, color: Colors.grey.shade700),
+                            Icon(Icons.info_outline,
+                                size: 18, color: Colors.grey.shade700),
                             const SizedBox(width: 8),
                             Expanded(
                               child: Text(
                                 'A disponibilidade de vacinas e serviços pode variar conforme a demanda diária e o estoque do município. O aplicativo não realiza agendamentos ou reservas.',
-                                style: TextStyle(fontSize: 11, color: Colors.grey.shade700, height: 1.3),
+                                style: TextStyle(
+                                    fontSize: 11,
+                                    color: Colors.grey.shade700,
+                                    height: 1.3),
                               ),
                             ),
                           ],
@@ -197,7 +209,8 @@ class _UnitDetailScreenState extends State<UnitDetailScreen> {
             SizedBox(
               height: 180,
               child: GoogleMap(
-                initialCameraPosition: CameraPosition(target: unitLatLng, zoom: 15.5),
+                initialCameraPosition:
+                    CameraPosition(target: unitLatLng, zoom: 15.5),
                 zoomControlsEnabled: false,
                 myLocationEnabled: false,
                 scrollGesturesEnabled: false,
@@ -225,7 +238,10 @@ class _UnitDetailScreenState extends State<UnitDetailScreen> {
                   gradient: LinearGradient(
                     begin: Alignment.bottomCenter,
                     end: Alignment.topCenter,
-                    colors: [Colors.black.withOpacity(0.55), Colors.transparent],
+                    colors: [
+                      Colors.black.withOpacity(0.55),
+                      Colors.transparent
+                    ],
                   ),
                 ),
                 child: const Row(
@@ -265,7 +281,8 @@ class _UnitDetailScreenState extends State<UnitDetailScreen> {
           Row(
             children: [
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
                   color: unit.typeBgColor,
                   borderRadius: BorderRadius.circular(8),
@@ -283,7 +300,8 @@ class _UnitDetailScreenState extends State<UnitDetailScreen> {
               const Spacer(),
               if (unit.is24h)
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                   decoration: BoxDecoration(
                     color: Colors.green.shade50,
                     borderRadius: BorderRadius.circular(8),
@@ -292,7 +310,8 @@ class _UnitDetailScreenState extends State<UnitDetailScreen> {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(Icons.check_circle, size: 12, color: Colors.green.shade700),
+                      Icon(Icons.check_circle,
+                          size: 12, color: Colors.green.shade700),
                       const SizedBox(width: 4),
                       Text(
                         'Aberto 24h',
@@ -356,8 +375,13 @@ class _UnitDetailScreenState extends State<UnitDetailScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('Endereço', style: TextStyle(fontSize: 12, color: Colors.grey, fontWeight: FontWeight.bold)),
-                    Text(unit.formattedAddress, style: const TextStyle(fontSize: 14)),
+                    const Text('Endereço',
+                        style: TextStyle(
+                            fontSize: 12,
+                            color: Colors.grey,
+                            fontWeight: FontWeight.bold)),
+                    Text(unit.formattedAddress,
+                        style: const TextStyle(fontSize: 14)),
                   ],
                 ),
               ),
@@ -370,14 +394,20 @@ class _UnitDetailScreenState extends State<UnitDetailScreen> {
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Icon(Icons.access_time, size: 20, color: AppTheme.primaryTeal),
+                const Icon(Icons.access_time,
+                    size: 20, color: AppTheme.primaryTeal),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text('Horário de Funcionamento', style: TextStyle(fontSize: 12, color: Colors.grey, fontWeight: FontWeight.bold)),
-                      Text(unit.horarioFuncionamento!, style: const TextStyle(fontSize: 14)),
+                      const Text('Horário de Funcionamento',
+                          style: TextStyle(
+                              fontSize: 12,
+                              color: Colors.grey,
+                              fontWeight: FontWeight.bold)),
+                      Text(unit.horarioFuncionamento!,
+                          style: const TextStyle(fontSize: 14)),
                     ],
                   ),
                 ),
@@ -396,8 +426,13 @@ class _UnitDetailScreenState extends State<UnitDetailScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text('Telefone da Unidade', style: TextStyle(fontSize: 12, color: Colors.grey, fontWeight: FontWeight.bold)),
-                      Text(unit.telefone!, style: const TextStyle(fontSize: 14)),
+                      const Text('Telefone da Unidade',
+                          style: TextStyle(
+                              fontSize: 12,
+                              color: Colors.grey,
+                              fontWeight: FontWeight.bold)),
+                      Text(unit.telefone!,
+                          style: const TextStyle(fontSize: 14)),
                     ],
                   ),
                 ),
@@ -424,7 +459,8 @@ class _UnitDetailScreenState extends State<UnitDetailScreen> {
         children: [
           Row(
             children: [
-              const Icon(Icons.medical_services_outlined, color: AppTheme.primaryTeal, size: 20),
+              const Icon(Icons.medical_services_outlined,
+                  color: AppTheme.primaryTeal, size: 20),
               const SizedBox(width: 8),
               const Text(
                 'Serviços Ofertados',
@@ -432,14 +468,20 @@ class _UnitDetailScreenState extends State<UnitDetailScreen> {
               ),
               const Spacer(),
               if (_isLoading)
-                const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2))
               else
-                Text('${services.length} disponíveis', style: TextStyle(fontSize: 12, color: Colors.grey.shade600)),
+                Text('${services.length} disponíveis',
+                    style:
+                        TextStyle(fontSize: 12, color: Colors.grey.shade600)),
             ],
           ),
           const SizedBox(height: 12),
           if (!_isLoading && services.isEmpty)
-            Text('Nenhum serviço registrado nesta unidade.', style: TextStyle(color: Colors.grey.shade600, fontSize: 13))
+            Text('Nenhum serviço registrado nesta unidade.',
+                style: TextStyle(color: Colors.grey.shade600, fontSize: 13))
           else
             ...services.map(
               (s) => Padding(
@@ -447,15 +489,21 @@ class _UnitDetailScreenState extends State<UnitDetailScreen> {
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Icon(Icons.check_circle_outline, size: 16, color: AppTheme.basicCareGreen),
+                    const Icon(Icons.check_circle_outline,
+                        size: 16, color: AppTheme.basicCareGreen),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(s.name, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                          Text(s.name,
+                              style: const TextStyle(
+                                  fontSize: 13, fontWeight: FontWeight.w600)),
                           if (s.notes != null)
-                            Text(s.notes!, style: TextStyle(fontSize: 11, color: Colors.amber.shade900)),
+                            Text(s.notes!,
+                                style: TextStyle(
+                                    fontSize: 11,
+                                    color: Colors.amber.shade900)),
                         ],
                       ),
                     ),
@@ -483,7 +531,8 @@ class _UnitDetailScreenState extends State<UnitDetailScreen> {
         children: [
           Row(
             children: [
-              const Icon(Icons.vaccines_outlined, color: Color(0xFF5E35B1), size: 20),
+              const Icon(Icons.vaccines_outlined,
+                  color: Color(0xFF5E35B1), size: 20),
               const SizedBox(width: 8),
               const Text(
                 'Vacinas na Unidade',
@@ -491,7 +540,9 @@ class _UnitDetailScreenState extends State<UnitDetailScreen> {
               ),
               const Spacer(),
               if (!_isLoading)
-                Text('${vaccines.length} itens', style: TextStyle(fontSize: 12, color: Colors.grey.shade600)),
+                Text('${vaccines.length} itens',
+                    style:
+                        TextStyle(fontSize: 12, color: Colors.grey.shade600)),
             ],
           ),
           const SizedBox(height: 12),
@@ -512,7 +563,9 @@ class _UnitDetailScreenState extends State<UnitDetailScreen> {
                     color: v.inStock ? AppTheme.primaryTeal : Colors.grey,
                   ),
                   label: Text(v.name, style: const TextStyle(fontSize: 12)),
-                  backgroundColor: v.inStock ? AppTheme.primaryTealLight : Colors.grey.shade100,
+                  backgroundColor: v.inStock
+                      ? AppTheme.primaryTealLight
+                      : Colors.grey.shade100,
                 );
               }).toList(),
             ),

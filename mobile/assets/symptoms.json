@@ -1,0 +1,218 @@
+[
+  {
+    "id": "chest_pain_severe",
+    "name": "Dor intensa no peito com aperto ou queimação irradiando para braço ou mandíbula",
+    "category": "Sinais de Emergência",
+    "severity": "EMERGENCY",
+    "isRedFlag": true,
+    "description": "Sensação de aperto ou peso súbito no peito, podendo ser sinal de infarto agudo.",
+    "adviceSnippet": "Não dirija até o hospital. Ligue 192 (SAMU) imediatamente e permaneça em repouso absoluto."
+  },
+  {
+    "id": "severe_shortness_of_breath",
+    "name": "Falta de ar grave / Dificuldade extrema para respirar ou falar",
+    "category": "Sinais de Emergência",
+    "severity": "EMERGENCY",
+    "isRedFlag": true,
+    "description": "Incapacidade de completar frases sem perder o fôlego, lábios ou pontas dos dedos arroxeados.",
+    "adviceSnippet": "Sente-se ereto e afrouxe roupas apertadas. Busque atendimento hospitalar imediato ou chame o SAMU 192."
+  },
+  {
+    "id": "stroke_signs",
+    "name": "Sinais de AVC: Boca torta ao sorrir, perda de força súbita em um lado do corpo ou fala enrolada",
+    "category": "Sinais de Emergência",
+    "severity": "EMERGENCY",
+    "isRedFlag": true,
+    "description": "Perda súbita de equilíbrio, assimetria facial ou fraqueza repentina em um braço ou perna.",
+    "adviceSnippet": "Cada minuto conta. Acione o SAMU 192 imediatamente para remoção a um centro de AVC."
+  },
+  {
+    "id": "loss_of_consciousness",
+    "name": "Desmaio com perda prolongada de consciência ou confusão mental aguda",
+    "category": "Sinais de Emergência",
+    "severity": "EMERGENCY",
+    "isRedFlag": true,
+    "description": "Pessoa desmaiada que não responde rapidamente ou acorda muito desorientada.",
+    "adviceSnippet": "Deite a pessoa com a cabeça de lado para evitar engasgo e ligue para o SAMU 192."
+  },
+  {
+    "id": "uncontrolled_bleeding",
+    "name": "Hemorragia ou sangramento intenso que não cessa com compressão",
+    "category": "Sinais de Emergência",
+    "severity": "EMERGENCY",
+    "isRedFlag": true,
+    "description": "Sangramento arterial ou corte profundo com perda contínua e abundante de sangue.",
+    "adviceSnippet": "Pressione firmemente um pano limpo contra o local e dirija-se à emergência hospitalar mais próxima."
+  },
+  {
+    "id": "seizures",
+    "name": "Crise convulsiva (contrações involuntárias do corpo com perda de consciência)",
+    "category": "Sinais de Emergência",
+    "severity": "EMERGENCY",
+    "isRedFlag": true,
+    "description": "Movimentos bruscos involuntários de braços e pernas.",
+    "adviceSnippet": "Proteja a cabeça da pessoa, não coloque nada na boca dela e ligue para o 192."
+  },
+  {
+    "id": "high_fever_persistent",
+    "name": "Febre alta (acima de 38,5°C) que não cede após medicamentos antitérmicos",
+    "category": "Geral e Febre",
+    "severity": "URGENT",
+    "isRedFlag": false,
+    "description": "Febre persistente com calafrios que não diminui após medicação usual.",
+    "adviceSnippet": "Mantenha hidratação com água e soro caseiro. Uma UPA 24h poderá investigar a causa infecciosa."
+  },
+  {
+    "id": "deep_cut_laceration",
+    "name": "Corte aberto ou ferimento profundo com necessidade de pontos (sutura)",
+    "category": "Trauma e Ferimentos",
+    "severity": "URGENT",
+    "isRedFlag": false,
+    "description": "Corte com bordas abertas ocorrido nas últimas horas.",
+    "adviceSnippet": "Lave com água corrente limpa, cubra com pano limpo e procure uma UPA para sutura em até 6 a 8 horas."
+  },
+  {
+    "id": "suspected_fracture",
+    "name": "Suspeita de fratura ou luxação (dor intensa após queda, deformidade ou inchaço súbito)",
+    "category": "Trauma e Ferimentos",
+    "severity": "URGENT",
+    "isRedFlag": false,
+    "description": "Impossibilidade de apoiar o membro, dor aguda localizada após impacto.",
+    "adviceSnippet": "Imobilize o membro confortavelmente sem forçar e dirija-se a uma UPA ou Pronto-Socorro com Raio-X."
+  },
+  {
+    "id": "severe_acute_abdominal_pain",
+    "name": "Dor abdominal forte e súbita (cólica intensa ou barriga rígida)",
+    "category": "Digestivo",
+    "severity": "URGENT",
+    "isRedFlag": false,
+    "description": "Dor intensa na barriga com piora progressiva, náusea ou incapacidade de se alimentar.",
+    "adviceSnippet": "Não tome laxantes nem analgésicos fortes antes da avaliação médica em uma UPA 24h."
+  },
+  {
+    "id": "persistent_vomiting_dehydration",
+    "name": "Vômitos ou diarreia repetidos sem conseguir reter líquidos (risco de desidratação)",
+    "category": "Digestivo",
+    "severity": "URGENT",
+    "isRedFlag": false,
+    "description": "Mais de 5 episódios em poucas horas, boca muito seca, tontura ao levantar.",
+    "adviceSnippet": "Procure uma UPA para receber medicação injetável contra enjoo e hidratação na veia."
+  },
+  {
+    "id": "asthma_crisis_moderate",
+    "name": "Crise de asma ou bronquite com chiado no peito não controlada com bombinha",
+    "category": "Respiratório",
+    "severity": "URGENT",
+    "isRedFlag": false,
+    "description": "Dificuldade para respirar e ruído audível ao puxar ou soltar o ar.",
+    "adviceSnippet": "A UPA possui sala de inalação/nebulização e oxigenoterapia para alívio imediato."
+  },
+  {
+    "id": "severe_headache_sudden",
+    "name": "Dor de cabeça súbita de fortíssima intensidade (\"a pior dor da vida\")",
+    "category": "Geral e Dor",
+    "severity": "URGENT",
+    "isRedFlag": false,
+    "description": "Cefaleia de início repentino diferente de qualquer enxaqueca anterior.",
+    "adviceSnippet": "Requer avaliação médica de urgência com aferição de pressão e exame neurológico básico."
+  },
+  {
+    "id": "burn_second_degree",
+    "name": "Queimadura com bolhas ou em grande extensão corporal",
+    "category": "Trauma e Ferimentos",
+    "severity": "URGENT",
+    "isRedFlag": false,
+    "description": "Queimaduras por água fervente, óleo ou fogo com formação de bolhas ou pele esbranquiçada.",
+    "adviceSnippet": "Coloque somente água corrente fria por 15 minutos. Não passe pasta de dente ou manteiga. Vá à UPA."
+  },
+  {
+    "id": "mild_cough_cold",
+    "name": "Tosse leve, coriza, congestão nasal e espirros (gripe ou resfriado comum)",
+    "category": "Respiratório",
+    "severity": "BASIC_CARE",
+    "isRedFlag": false,
+    "description": "Sintomas gripais comuns sem falta de ar ou febre alta resistente.",
+    "adviceSnippet": "Beba bastante água, lave o nariz com soro fisiológico. A UBS é o local correto para acompanhamento."
+  },
+  {
+    "id": "mild_sore_throat",
+    "name": "Dor ou irritação na garganta leve a moderada",
+    "category": "Respiratório",
+    "severity": "BASIC_CARE",
+    "isRedFlag": false,
+    "description": "Incômodo ao engolir sem dificuldade para respirar ou abrir a boca.",
+    "adviceSnippet": "Gargarejos mornos com sal ajudam a aliviar. Uma consulta na UBS avalia necessidade de medicamentos."
+  },
+  {
+    "id": "chronic_hypertension_check",
+    "name": "Acompanhamento e controle de Pressão Alta (Hipertensão)",
+    "category": "Atenção Básica e Rotina",
+    "severity": "BASIC_CARE",
+    "isRedFlag": false,
+    "description": "Medição rotineira da pressão arterial e renovação de receitas contínuas.",
+    "adviceSnippet": "A UBS é a porta de entrada para o programa Hiperdia, com consultas e remédios gratuitos."
+  },
+  {
+    "id": "diabetes_routine_monitoring",
+    "name": "Acompanhamento de Diabetes e controle de glicemia",
+    "category": "Atenção Básica e Rotina",
+    "severity": "BASIC_CARE",
+    "isRedFlag": false,
+    "description": "Controle regular de hemoglobina glicada, recebimento de fitas de teste ou insulina.",
+    "adviceSnippet": "As UBS realizam o acompanhamento periódico e entrega de insumos necessários."
+  },
+  {
+    "id": "skin_itch_allergy_mild",
+    "name": "Coceira na pele, manchas avermelhadas leves ou dermatites",
+    "category": "Pele e Alergia",
+    "severity": "BASIC_CARE",
+    "isRedFlag": false,
+    "description": "Alergias tópicas leves sem inchaço no rosto ou na garganta.",
+    "adviceSnippet": "Evite coçar para não infeccionar. A UBS realiza a prescrição de pomadas e antialérgicos."
+  },
+  {
+    "id": "prenatal_puericulture",
+    "name": "Pré-natal, teste de gravidez ou acompanhamento de bebê sadio",
+    "category": "Atenção Básica e Rotina",
+    "severity": "BASIC_CARE",
+    "isRedFlag": false,
+    "description": "Consultas regulares da gestante e pesagem/vacinação de crianças pequenas.",
+    "adviceSnippet": "O pré-natal completo é 100% realizado na UBS de referência do seu bairro."
+  },
+  {
+    "id": "vaccination_routine",
+    "name": "Atualização da Caderneta de Vacinação (adulto ou infantil)",
+    "category": "Atenção Básica e Rotina",
+    "severity": "BASIC_CARE",
+    "isRedFlag": false,
+    "description": "Vacinas de rotina do calendário SUS (Gripe, Tétano, Covid, HPV, etc.).",
+    "adviceSnippet": "As salas de vacina das UBSs funcionam de segunda a sexta-feira durante o horário de expediente."
+  },
+  {
+    "id": "mild_back_pain_chronic",
+    "name": "Dor nas costas ou dor muscular crônica / postural",
+    "category": "Geral e Dor",
+    "severity": "BASIC_CARE",
+    "isRedFlag": false,
+    "description": "Dor muscular conhecida que dura dias ou semanas sem irradiação com dormência.",
+    "adviceSnippet": "Compressas mornas e repouso leve. Procure a UBS para avaliação clínica e fisioterapia se necessário."
+  },
+  {
+    "id": "routine_blood_tests",
+    "name": "Solicitação de exames de rotina (check-up) e preventivo feminino",
+    "category": "Atenção Básica e Rotina",
+    "severity": "BASIC_CARE",
+    "isRedFlag": false,
+    "description": "Exames de sangue periódicos, colesterol, papanicolau e mamografia de rastreio.",
+    "adviceSnippet": "A UBS acolhe e agenda todas as coletas laboratoriais e exames preventivos do SUS."
+  },
+  {
+    "id": "dental_toothache_mild",
+    "name": "Dor de dente suportável, cárie ou necessidade de limpeza dental",
+    "category": "Saúde Bucal",
+    "severity": "BASIC_CARE",
+    "isRedFlag": false,
+    "description": "Desconforto dentário que não envolve inchaço grande no rosto ou febre alta.",
+    "adviceSnippet": "A maioria das UBSs possui equipe de Saúde Bucal para atendimento odontológico gratuito."
+  }
+]

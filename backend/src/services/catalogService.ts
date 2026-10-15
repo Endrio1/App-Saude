@@ -8,13 +8,7 @@ export class CatalogService {
     const vaccines = await prisma.vacina.findMany({
       orderBy: { name: 'asc' },
       include: {
-        _count: {
-          select: {
-            unidades: {
-              where: { inStock: true },
-            },
-          },
-        },
+        unidades: { where: { inStock: true }, include: { unidade: true } },
       },
     });
 
@@ -23,7 +17,7 @@ export class CatalogService {
       name: v.name,
       targetGroup: v.targetGroup,
       description: v.description,
-      availableUnitsCount: v._count.unidades,
+      availableUnitsCount: v.unidades.filter((link) => /santar[eé]m/i.test(link.unidade.endereco ?? '')).length,
     }));
   }
 
@@ -52,7 +46,7 @@ export class CatalogService {
         targetGroup: vaccine.targetGroup,
         description: vaccine.description,
       },
-      units: vaccine.unidades.map((usv) => ({
+      units: vaccine.unidades.filter((usv) => /santar[eé]m/i.test(usv.unidade.endereco ?? '')).map((usv) => ({
         id: Number(usv.unidade.id),
         cnes: usv.unidade.cnes,
         nome: usv.unidade.nome,
@@ -76,13 +70,7 @@ export class CatalogService {
     const services = await prisma.servico.findMany({
       orderBy: [{ category: 'asc' }, { name: 'asc' }],
       include: {
-        _count: {
-          select: {
-            unidades: {
-              where: { isAvailable: true },
-            },
-          },
-        },
+        unidades: { where: { isAvailable: true }, include: { unidade: true } },
       },
     });
 
@@ -91,7 +79,7 @@ export class CatalogService {
       name: s.name,
       category: s.category,
       description: s.description,
-      availableUnitsCount: s._count.unidades,
+      availableUnitsCount: s.unidades.filter((link) => /santar[eé]m/i.test(link.unidade.endereco ?? '')).length,
     }));
   }
 
@@ -120,7 +108,7 @@ export class CatalogService {
         category: service.category,
         description: service.description,
       },
-      units: service.unidades.map((uss) => ({
+      units: service.unidades.filter((uss) => /santar[eé]m/i.test(uss.unidade.endereco ?? '')).map((uss) => ({
         id: Number(uss.unidade.id),
         cnes: uss.unidade.cnes,
         nome: uss.unidade.nome,

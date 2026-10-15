@@ -28,6 +28,34 @@ export interface UnitWithDistance {
 }
 
 export class HealthUnitService {
+  /** Retorna o catálogo completo para sincronização e uso offline no aplicativo. */
+  async getCatalog() {
+    const units = await prisma.unidadeSaude.findMany({
+      orderBy: [{ bairro: 'asc' }, { nome: 'asc' }],
+      include: {
+        services: { where: { isAvailable: true }, include: { servico: true } },
+        vaccines: { include: { vacina: true } },
+      },
+    });
+
+    // The mobile client is scoped to Santarém. Require the municipality in the
+    // stored address so old cross-city demo fixtures cannot become map pins.
+    return units.filter((unit) => /santar[eé]m/i.test(unit.endereco ?? '')).map((unit) => ({
+      id: Number(unit.id), cnes: unit.cnes, nome: unit.nome, tipo: unit.tipo,
+      endereco: unit.endereco, bairro: unit.bairro, cep: unit.cep,
+      telefone: unit.telefone, horarioFuncionamento: unit.horarioFuncionamento,
+      is24h: unit.is24h, latitude: unit.latitude, longitude: unit.longitude,
+      services: unit.services.map((item) => ({
+        id: item.servico.id, name: item.servico.name, category: item.servico.category,
+        description: item.servico.description, notes: item.notes,
+      })),
+      vaccines: unit.vaccines.map((item) => ({
+        id: item.vacina.id, name: item.vacina.name, targetGroup: item.vacina.targetGroup,
+        description: item.vacina.description, inStock: item.inStock,
+      })),
+    }));
+  }
+
   /**
    * Busca unidades de saúde próximas com cálculo de distância geoespacial (PostGIS)
    */
@@ -44,7 +72,11 @@ export class HealthUnitService {
     } = options;
 
     // Constrói condições WHERE dinâmicas com segurança parametrizada
-    const conditions: string[] = ['u.latitude IS NOT NULL', 'u.longitude IS NOT NULL'];
+    const conditions: string[] = [
+      'u.latitude IS NOT NULL',
+      'u.longitude IS NOT NULL',
+      "(u.endereco ILIKE '%Santarém%' OR u.endereco ILIKE '%Santarem%')",
+    ];
     const params: (string | number)[] = [longitude, latitude, radiusKm * 1000]; // $1, $2, $3
 
     let paramIdx = 4;
@@ -224,9 +256,15 @@ export class HealthUnitService {
   /**
    * Obtém detalhes completos de uma unidade específica incluindo seus serviços e vacinas
    */
-  async getUnitById(id: number) {
-    const unit = await prisma.unidadeSaude.findUnique({
-      where: { id },
+  async getUnitById(id: bigint) {
+    const unit = await prisma.unidadeSaude.findFirst({
+      where: {
+        id,
+        OR: [
+          { endereco: { contains: 'Santarém', mode: 'insensitive' } },
+          { endereco: { contains: 'Santarem', mode: 'insensitive' } },
+        ],
+      },
       include: {
         services: {
           where: { isAvailable: true },

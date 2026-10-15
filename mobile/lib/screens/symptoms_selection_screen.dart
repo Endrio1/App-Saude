@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 import '../core/theme/app_theme.dart';
 import '../models/symptom.dart';
-import '../services/api_service.dart';
 import '../services/location_service.dart';
+import '../services/local_catalog_service.dart';
+import '../services/local_guidance_service.dart';
 import '../widgets/disclaimer_banner.dart';
 import 'guidance_result_screen.dart';
 
@@ -10,11 +11,12 @@ class SymptomsSelectionScreen extends StatefulWidget {
   const SymptomsSelectionScreen({super.key});
 
   @override
-  State<SymptomsSelectionScreen> createState() => _SymptomsSelectionScreenState();
+  State<SymptomsSelectionScreen> createState() =>
+      _SymptomsSelectionScreenState();
 }
 
 class _SymptomsSelectionScreenState extends State<SymptomsSelectionScreen> {
-  final ApiService _apiService = ApiService();
+  final LocalGuidanceService _localGuidance = LocalGuidanceService();
 
   bool _isLoading = true;
   String? _errorMessage;
@@ -35,14 +37,15 @@ class _SymptomsSelectionScreenState extends State<SymptomsSelectionScreen> {
     });
 
     try {
-      final categories = await _apiService.fetchSymptoms();
+      final categories = await _localGuidance.loadCatalog();
       setState(() {
         _categories = categories;
         _isLoading = false;
       });
     } catch (e) {
       setState(() {
-        _errorMessage = 'Erro ao carregar lista de sintomas. Verifique a conexão com o backend.';
+        _errorMessage =
+            'Não foi possível carregar a lista de sintomas incluída no aplicativo.';
         _isLoading = false;
       });
     }
@@ -62,7 +65,8 @@ class _SymptomsSelectionScreenState extends State<SymptomsSelectionScreen> {
     if (_selectedSymptomIds.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Por favor, selecione ao menos um sintoma para orientar.'),
+          content:
+              Text('Por favor, selecione ao menos um sintoma para orientar.'),
           backgroundColor: AppTheme.urgencyAmber,
         ),
       );
@@ -82,7 +86,8 @@ class _SymptomsSelectionScreenState extends State<SymptomsSelectionScreen> {
               children: [
                 CircularProgressIndicator(color: AppTheme.primaryTeal),
                 SizedBox(height: 16),
-                Text('Analisando diretrizes de atendimento...', style: TextStyle(fontSize: 14)),
+                Text('Analisando diretrizes de atendimento...',
+                    style: TextStyle(fontSize: 14)),
               ],
             ),
           ),
@@ -93,12 +98,12 @@ class _SymptomsSelectionScreenState extends State<SymptomsSelectionScreen> {
     try {
       final loc = await LocationService.getCurrentLocation();
 
-      final result = await _apiService.evaluateGuidance(
+      final units = await LocalCatalogService.instance.readUnits();
+      final result = await _localGuidance.evaluate(
         symptomIds: _selectedSymptomIds.toList(),
-        durationDays: _selectedDurationDays,
+        units: units,
         latitude: loc.latitude,
         longitude: loc.longitude,
-        radiusKm: 30,
       );
 
       if (!mounted) return;
@@ -127,17 +132,19 @@ class _SymptomsSelectionScreenState extends State<SymptomsSelectionScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Selecionar Sintomas'),
+        title: const Text('Indicar sintomas'),
         actions: [
           if (_selectedSymptomIds.isNotEmpty)
             TextButton(
               onPressed: () => setState(() => _selectedSymptomIds.clear()),
-              child: const Text('Limpar', style: TextStyle(color: Colors.white)),
+              child:
+                  const Text('Limpar', style: TextStyle(color: Colors.white)),
             ),
         ],
       ),
       body: _isLoading
-          ? const Center(child: CircularProgressIndicator(color: AppTheme.primaryTeal))
+          ? const Center(
+              child: CircularProgressIndicator(color: AppTheme.primaryTeal))
           : _errorMessage != null
               ? _buildErrorState()
               : Column(
@@ -151,11 +158,12 @@ class _SymptomsSelectionScreenState extends State<SymptomsSelectionScreen> {
                     // Lista de categorias e sintomas
                     Expanded(
                       child: ListView(
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 16, vertical: 8),
                         children: [
                           const SizedBox(height: 4),
                           const Text(
-                            'Selecione os sintomas que você está apresentando:',
+                            'Marque os sintomas que você está apresentando:',
                             style: TextStyle(
                               fontSize: 15,
                               fontWeight: FontWeight.w700,
@@ -165,12 +173,14 @@ class _SymptomsSelectionScreenState extends State<SymptomsSelectionScreen> {
                           const SizedBox(height: 4),
                           Text(
                             'Sintomas marcados em vermelho indicam sinais de emergência imediata.',
-                            style: TextStyle(fontSize: 12, color: Colors.grey.shade700),
+                            style: TextStyle(
+                                fontSize: 12, color: Colors.grey.shade700),
                           ),
                           const SizedBox(height: 12),
 
                           // Categorias expansíveis
-                          ..._categories.map((group) => _buildCategoryCard(group)),
+                          ..._categories
+                              .map((group) => _buildCategoryCard(group)),
 
                           const SizedBox(height: 16),
 
@@ -197,14 +207,17 @@ class _SymptomsSelectionScreenState extends State<SymptomsSelectionScreen> {
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
         side: BorderSide(
-          color: hasRedFlags ? AppTheme.emergencyRed.withOpacity(0.4) : Colors.grey.shade200,
+          color: hasRedFlags
+              ? AppTheme.emergencyRed.withValues(alpha: 0.4)
+              : Colors.grey.shade200,
           width: hasRedFlags ? 1.5 : 1,
         ),
       ),
       child: Theme(
         data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
         child: ExpansionTile(
-          initiallyExpanded: hasRedFlags, // Deixa aberto o grupo de emergências por padrão
+          initiallyExpanded:
+              hasRedFlags, // Deixa aberto o grupo de emergências por padrão
           leading: Icon(
             hasRedFlags ? Icons.warning_amber_rounded : Icons.folder_outlined,
             color: hasRedFlags ? AppTheme.emergencyRed : AppTheme.primaryTeal,
@@ -217,25 +230,32 @@ class _SymptomsSelectionScreenState extends State<SymptomsSelectionScreen> {
                   style: TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w700,
-                    color: hasRedFlags ? AppTheme.emergencyRed : const Color(0xFF1E293B),
+                    color: hasRedFlags
+                        ? AppTheme.emergencyRed
+                        : const Color(0xFF1E293B),
                   ),
                 ),
               ),
               if (countSelectedInGroup > 0)
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                   decoration: BoxDecoration(
                     color: AppTheme.primaryTeal,
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: Text(
                     '$countSelectedInGroup',
-                    style: const TextStyle(fontSize: 12, color: Colors.white, fontWeight: FontWeight.bold),
+                    style: const TextStyle(
+                        fontSize: 12,
+                        color: Colors.white,
+                        fontWeight: FontWeight.bold),
                   ),
                 ),
             ],
           ),
-          children: group.items.map((symptom) => _buildSymptomItem(symptom)).toList(),
+          children:
+              group.items.map((symptom) => _buildSymptomItem(symptom)).toList(),
         ),
       ),
     );
@@ -247,20 +267,25 @@ class _SymptomsSelectionScreenState extends State<SymptomsSelectionScreen> {
     return Container(
       decoration: BoxDecoration(
         color: isSelected
-            ? (symptom.isRedFlag ? AppTheme.emergencyRedLight : AppTheme.primaryTealLight)
+            ? (symptom.isRedFlag
+                ? AppTheme.emergencyRedLight
+                : AppTheme.primaryTealLight)
             : Colors.transparent,
         border: Border(top: BorderSide(color: Colors.grey.shade100)),
       ),
       child: CheckboxListTile(
         value: isSelected,
-        activeColor: symptom.isRedFlag ? AppTheme.emergencyRed : AppTheme.primaryTeal,
+        activeColor:
+            symptom.isRedFlag ? AppTheme.emergencyRed : AppTheme.primaryTeal,
         checkColor: Colors.white,
         title: Text(
           symptom.name,
           style: TextStyle(
             fontSize: 14,
             fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-            color: symptom.isRedFlag ? AppTheme.emergencyRed : const Color(0xFF1E293B),
+            color: symptom.isRedFlag
+                ? AppTheme.emergencyRed
+                : const Color(0xFF1E293B),
           ),
         ),
         subtitle: symptom.description.isNotEmpty
@@ -348,7 +373,7 @@ class _SymptomsSelectionScreenState extends State<SymptomsSelectionScreen> {
         color: Colors.white,
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.08),
+            color: Colors.black.withValues(alpha: 0.08),
             blurRadius: 8,
             offset: const Offset(0, -3),
           ),
@@ -363,10 +388,13 @@ class _SymptomsSelectionScreenState extends State<SymptomsSelectionScreen> {
               children: [
                 Text(
                   '${_selectedSymptomIds.length} selecionado(s)',
-                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+                  style: const TextStyle(
+                      fontSize: 14, fontWeight: FontWeight.bold),
                 ),
                 Text(
-                  _selectedSymptomIds.isEmpty ? 'Escolha ao menos 1' : 'Pronto para avaliar',
+                  _selectedSymptomIds.isEmpty
+                      ? 'Escolha ao menos 1'
+                      : 'Pronto para avaliar',
                   style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
                 ),
               ],

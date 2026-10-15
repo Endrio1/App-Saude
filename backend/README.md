@@ -1,44 +1,43 @@
-# Backend - Orientação em Saúde SUS
+# Backend — APP Saúde
 
-API REST construída em **Node.js + TypeScript + Express** com **PostgreSQL + PostGIS + Prisma ORM** para orientação e localização inteligente de Unidades de Saúde do SUS (UBS, UPAs e Hospitais).
+API REST em Node.js, TypeScript e Express. O PostgreSQL com PostGIS armazena o catálogo de unidades e os serviços e vacinas associados. O app móvel consulta o catálogo municipal para atualizar seu cache local; a orientação por sintomas do app é processada no aparelho.
 
-## 🔒 Princípios de Privacidade & Regras Clínicas
-- **Zero armazenamento de dados pessoais ou clínicos**: O backend não possui tabelas de usuários, prontuários, agendamentos ou histórico de consultas.
-- **Caráter puramente informativo**: O sistema utiliza matriz de estratificação de gravidade (Atenção Básica vs Urgência vs Emergência SAMU 192) para indicar a porta de entrada adequada do SUS, sempre exibindo aviso de que não substitui consulta médica.
-- **Consultas Geoespaciais com PostGIS**: Ordenação de unidades mais próximas por distância esférica real calculada no banco de dados.
+## Requisitos
 
-## 🚀 Como Executar
+- Node.js e npm.
+- Docker com Docker Compose.
 
-### 1. Iniciar Banco de Dados PostgreSQL com PostGIS
-Utilize o Docker Compose fornecido na pasta `backend`:
+## Configurar e iniciar
+
+Na pasta `backend`:
+
 ```bash
-docker-compose up -d postgres
-```
-
-### 2. Instalar Dependências e Executar Migrações
-```bash
+cp .env.example .env
+docker compose up -d postgres
 npm install
-npm run prisma:generate
-npx prisma db push
-npm run prisma:seed
-```
-
-### 3. Iniciar o Servidor em Modo de Desenvolvimento
-```bash
+npm run db:setup
 npm run dev
 ```
-A API estará acessível em `http://localhost:3000`.
 
-## 📡 Endpoints da API
+O `.env` deve conter `DATABASE_URL`. O exemplo acompanha as credenciais padrão do serviço PostgreSQL definido em `docker-compose.yml`. `npm run db:setup` gera o Prisma Client, sincroniza o esquema e executa o seed. O servidor inicia por padrão na porta `3000`; confira o status em `http://localhost:3000/health`.
 
-| Método | Rota | Descrição |
+## Rotas
+
+| Método | Rota | Uso |
 |---|---|---|
-| `GET` | `/health` | Status de saúde da API |
-| `GET` | `/api/guidance/symptoms` | Lista de sintomas agrupados por categoria |
-| `POST` | `/api/guidance/evaluate` | Avaliação de sintomas e recomendação da unidade mais adequada |
-| `GET` | `/api/units/nearby` | Busca de unidades próximas via PostGIS (`latitude`, `longitude`, `radiusKm`, `type`) |
-| `GET` | `/api/units/:id` | Detalhes de uma unidade específica com serviços e vacinas |
-| `GET` | `/api/catalog/vaccines` | Lista de vacinas do SUS |
-| `GET` | `/api/catalog/vaccines/:id/units` | Unidades que possuem a vacina |
-| `GET` | `/api/catalog/services` | Lista de serviços oferecidos no SUS |
-| `GET` | `/api/catalog/services/:id/units` | Unidades que oferecem o serviço |
+| `GET` | `/health` | Estado do servidor |
+| `GET` | `/api/units/catalog` | Catálogo de unidades de Santarém com suporte a ETag e resposta `304` quando não há alterações |
+| `GET` | `/api/units/nearby` | Busca por coordenadas e filtros; parâmetros `latitude`, `longitude`, `radiusKm`, `tipo`, `search` e `limit` |
+| `GET` | `/api/units/:id` | Detalhes de unidade, serviços e vacinas associadas |
+| `GET` | `/api/guidance/symptoms` | Catálogo de sintomas disponível na API |
+| `POST` | `/api/guidance/evaluate` | Avaliação de sintomas pela API, para clientes que usem esse endpoint |
+| `GET` | `/api/catalog/vaccines` | Catálogo de vacinas |
+| `GET` | `/api/catalog/vaccines/:id/units` | Unidades associadas a uma vacina |
+| `GET` | `/api/catalog/services` | Catálogo de serviços |
+| `GET` | `/api/catalog/services/:id/units` | Unidades associadas a um serviço |
+
+O app móvel atual faz a recomendação com seus próprios dados locais e não envia sintomas ao endpoint de avaliação.
+
+## Dados e privacidade
+
+O banco contém informações sobre estabelecimentos de saúde, serviços e vacinas; não contém contas de usuários nem prontuários. As requisições são registradas sem seus corpos. Para configuração local, mantenha credenciais em `backend/.env`, arquivo ignorado pelo Git, e use `backend/.env.example` como modelo. Não inclua senhas ou chaves em commits.

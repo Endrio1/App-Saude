@@ -13,9 +13,16 @@ class UnitCard extends StatelessWidget {
     this.onTap,
   });
 
-  Future<void> _launchMaps(double lat, double lng, String label) async {
-    final encodedLabel = Uri.encodeComponent(label);
-    final uri = Uri.parse('https://www.google.com/maps/search/?api=1&query=$lat,$lng($encodedLabel)');
+  Future<void> _launchMaps(
+    double? lat,
+    double? lng,
+    String label,
+    String? address,
+  ) async {
+    final query = lat != null && lng != null
+        ? '$lat,$lng (${Uri.encodeComponent(label)})'
+        : Uri.encodeComponent('$label ${address ?? ''} Santarém PA');
+    final uri = Uri.parse('https://www.google.com/maps/search/?api=1&query=$query');
     try {
       if (await canLaunchUrl(uri)) {
         await launchUrl(uri, mode: LaunchMode.externalApplication);
@@ -183,9 +190,15 @@ class UnitCard extends StatelessWidget {
                     ),
                     const SizedBox(width: 8),
                   ],
-                  if (unit.latitude != null && unit.longitude != null)
+                  if ((unit.latitude != null && unit.longitude != null) ||
+                      (unit.endereco?.isNotEmpty ?? false))
                     ElevatedButton.icon(
-                      onPressed: () => _launchMaps(unit.latitude!, unit.longitude!, unit.displayName),
+                      onPressed: () => _launchMaps(
+                        unit.latitude,
+                        unit.longitude,
+                        unit.displayName,
+                        unit.endereco,
+                      ),
                       icon: const Icon(Icons.directions, size: 16),
                       label: const Text('Como Chegar', style: TextStyle(fontSize: 13)),
                       style: ElevatedButton.styleFrom(

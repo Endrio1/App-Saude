@@ -22,7 +22,7 @@
     </queries>
 
     <application
-        android:label="Orientação Saúde"
+        android:label="APP Saúde"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
         android:usesCleartextTraffic="true">
@@ -46,9 +46,9 @@
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
-        <!-- Chave de API do Google Maps: substitua YOUR_API_KEY_HERE pela sua chave real -->
+        <!-- Injetada pelo Gradle a partir de local.properties ou MAPS_API_KEY. -->
         <meta-data
             android:name="com.google.android.geo.API_KEY"
-            android:value="AIzaSyB7VSpKtCsUJ4J5Q5wIG1m2R5WPGfRPtnw" />
+            android:value="${MAPS_API_KEY}" />
     </application>
 </manifest>

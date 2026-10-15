@@ -129,7 +129,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        'Seu nome será usado apenas na saudação inicial da tela inicial. Ele fica armazenado somente na memória deste aparelho e nunca é enviado para nenhum banco de dados.',
+                        'Seu nome aparece no perfil e fica armazenado somente neste aparelho. Ele não é enviado para o banco de dados do aplicativo.',
                         style: TextStyle(fontSize: 12, color: Colors.grey.shade700, height: 1.3),
                       ),
                       const SizedBox(height: 14),

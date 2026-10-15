@@ -1,11 +1,12 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import '../core/theme/app_theme.dart';
 import '../models/health_unit.dart';
-import '../services/api_service.dart';
 import '../services/location_service.dart';
+import '../services/local_catalog_service.dart';
 import 'unit_detail_screen.dart';
 
 class MapScreen extends StatefulWidget {
@@ -27,13 +28,18 @@ class MapScreen extends StatefulWidget {
 
 class _MapScreenState extends State<MapScreen> {
   final _mapController = Completer<GoogleMapController>();
-  final ApiService _apiService = ApiService();
 
   bool _isLoading = true;
   String? _errorMessage;
   List<HealthUnit> _units = [];
   UserLocation? _userLocation;
   String _selectedType = 'TODAS';
+
+  int get _locatedUnitsCount => _units
+      .where((unit) => unit.latitude != null && unit.longitude != null)
+      .length;
+
+  int get _unlocatedUnitsCount => _units.length - _locatedUnitsCount;
 
   final List<Map<String, String>> _typeFilters = [
     {'label': 'Todas', 'value': 'TODAS'},
@@ -55,13 +61,22 @@ class _MapScreenState extends State<MapScreen> {
     });
 
     try {
-      _userLocation = widget.initialLocation ?? await LocationService.getCurrentLocation();
+      _userLocation =
+          widget.initialLocation ?? await LocationService.getCurrentLocation();
 
       if (widget.preloadedUnits != null && widget.preloadedUnits!.isNotEmpty) {
+        final catalog = LocalCatalogService.instance;
+        final units = catalog.filterAndSort(
+          widget.preloadedUnits!,
+          latitude: _userLocation!.latitude,
+          longitude: _userLocation!.longitude,
+        );
         setState(() {
-          _units = widget.preloadedUnits!;
+          _units = units;
           _isLoading = false;
+          _errorMessage = null;
         });
+        unawaited(_focusMapOnUnits());
       } else {
         await _fetchUnits();
       }
@@ -73,49 +88,90 @@ class _MapScreenState extends State<MapScreen> {
     }
   }
 
-  Future<void> _fetchUnits() async {
-    if (_userLocation == null) return;
+  Future<void> _fetchUnits({bool forceRefresh = false}) async {
+    if (!mounted) return;
+    final showLoading = _units.isEmpty;
+    setState(() {
+      _isLoading = showLoading;
+      _errorMessage = null;
+    });
+
+    final catalog = LocalCatalogService.instance;
     try {
-      var units = await _apiService.fetchNearbyUnits(
-        latitude: _userLocation!.latitude,
-        longitude: _userLocation!.longitude,
-        radiusKm: 30.0,
-        tipo: _selectedType,
+      final cachedUnits = await catalog.readUnits();
+      final sourceUnits = forceRefresh || cachedUnits.isEmpty
+          ? await catalog.refresh()
+          : cachedUnits;
+      final location = _userLocation ??
+          UserLocation(
+            latitude: LocationService.fallbackLatitude,
+            longitude: LocationService.fallbackLongitude,
+            isDefaultFallback: true,
+          );
+      final units = catalog.filterAndSort(
+        sourceUnits,
+        latitude: location.latitude,
+        longitude: location.longitude,
       );
-
-      // Se não encontrou unidades no raio do GPS (ex.: testando fora de Santarém), busca em Santarém
-      if (units.isEmpty) {
-        units = await _apiService.fetchNearbyUnits(
-          latitude: -2.4431,
-          longitude: -54.7086,
-          radiusKm: 50.0,
-          tipo: _selectedType,
-        );
-      }
-
+      if (!mounted) return;
       setState(() {
         _units = units;
         _isLoading = false;
+        _errorMessage =
+            units.isEmpty ? 'O catálogo de unidades está vazio.' : null;
       });
-
-      if (units.isNotEmpty && _mapController.isCompleted) {
-        final controller = await _mapController.future;
-        final targetUnit = units.firstWhere((u) => u.latitude != null && u.longitude != null, orElse: () => units.first);
-        if (targetUnit.latitude != null && targetUnit.longitude != null) {
-          controller.animateCamera(
-            CameraUpdate.newLatLngZoom(
-              LatLng(targetUnit.latitude!, targetUnit.longitude!),
-              13.5,
-            ),
-          );
-        }
-      }
+      await _focusMapOnUnits();
     } catch (e) {
+      if (!mounted) return;
       setState(() {
-        _errorMessage = 'Erro ao buscar unidades: $e';
         _isLoading = false;
+        _errorMessage = 'Não foi possível carregar as unidades: $e';
       });
     }
+  }
+
+  Future<void> _focusMapOnUnits() async {
+    if (!_mapController.isCompleted || !mounted) return;
+    final located = _units
+        .where((unit) => unit.latitude != null && unit.longitude != null)
+        .toList();
+    final controller = await _mapController.future;
+    if (!mounted) return;
+
+    if (located.isEmpty) {
+      await controller.animateCamera(
+        CameraUpdate.newLatLngZoom(const LatLng(-2.4431, -54.7086), 10.5),
+      );
+      return;
+    }
+
+    var minLatitude = located.first.latitude!;
+    var maxLatitude = minLatitude;
+    var minLongitude = located.first.longitude!;
+    var maxLongitude = minLongitude;
+    for (final unit in located.skip(1)) {
+      minLatitude = math.min(minLatitude, unit.latitude!).toDouble();
+      maxLatitude = math.max(maxLatitude, unit.latitude!).toDouble();
+      minLongitude = math.min(minLongitude, unit.longitude!).toDouble();
+      maxLongitude = math.max(maxLongitude, unit.longitude!).toDouble();
+    }
+
+    if (minLatitude == maxLatitude && minLongitude == maxLongitude) {
+      await controller.animateCamera(
+        CameraUpdate.newLatLngZoom(LatLng(minLatitude, minLongitude), 13.5),
+      );
+      return;
+    }
+
+    await controller.animateCamera(
+      CameraUpdate.newLatLngBounds(
+        LatLngBounds(
+          southwest: LatLng(minLatitude, minLongitude),
+          northeast: LatLng(maxLatitude, maxLongitude),
+        ),
+        56,
+      ),
+    );
   }
 
   Future<void> _recenterOnUser() async {
@@ -170,7 +226,8 @@ class _MapScreenState extends State<MapScreen> {
               decoration: BoxDecoration(
                 color: unit.typeBgColor,
                 borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: unit.typeColor.withValues(alpha: 0.3)),
+                border:
+                    Border.all(color: unit.typeColor.withValues(alpha: 0.3)),
               ),
               child: Text(
                 unit.typeLabel,
@@ -213,7 +270,8 @@ class _MapScreenState extends State<MapScreen> {
               const SizedBox(height: 4),
               Row(
                 children: [
-                  const Icon(Icons.near_me, size: 14, color: AppTheme.primaryTeal),
+                  const Icon(Icons.near_me,
+                      size: 14, color: AppTheme.primaryTeal),
                   const SizedBox(width: 4),
                   Text(
                     '${unit.distanceKm!.toStringAsFixed(1)} km de você',
@@ -230,7 +288,8 @@ class _MapScreenState extends State<MapScreen> {
               const SizedBox(height: 4),
               Row(
                 children: [
-                  Icon(Icons.check_circle, size: 14, color: Colors.green.shade700),
+                  Icon(Icons.check_circle,
+                      size: 14, color: Colors.green.shade700),
                   const SizedBox(width: 4),
                   Text(
                     'Aberto 24 horas',
@@ -246,12 +305,14 @@ class _MapScreenState extends State<MapScreen> {
               const SizedBox(height: 4),
               Row(
                 children: [
-                  Icon(Icons.access_time, size: 14, color: Colors.grey.shade600),
+                  Icon(Icons.access_time,
+                      size: 14, color: Colors.grey.shade600),
                   const SizedBox(width: 4),
                   Expanded(
                     child: Text(
                       unit.horarioFuncionamento!,
-                      style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+                      style:
+                          TextStyle(fontSize: 12, color: Colors.grey.shade600),
                     ),
                   ),
                 ],
@@ -300,7 +361,8 @@ class _MapScreenState extends State<MapScreen> {
           markerId: const MarkerId('user_location'),
           position: LatLng(_userLocation!.latitude, _userLocation!.longitude),
           infoWindow: const InfoWindow(title: 'Você'),
-          icon: BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueAzure),
+          icon:
+              BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueAzure),
         ),
       );
     }
@@ -311,7 +373,10 @@ class _MapScreenState extends State<MapScreen> {
         : _units.where((u) {
             final t = u.tipo?.toUpperCase() ?? '';
             if (_selectedType == 'UBS') {
-              return t == 'UBS' || t == 'USF' || t == 'CENTRO_DE_SAUDE' || t == 'POSTO_DE_SAUDE';
+              return t == 'UBS' ||
+                  t == 'USF' ||
+                  t == 'CENTRO_DE_SAUDE' ||
+                  t == 'POSTO_DE_SAUDE';
             } else if (_selectedType == 'UPA') {
               return t == 'UPA' || u.is24h;
             } else if (_selectedType == 'HOSPITAL') {
@@ -361,23 +426,22 @@ class _MapScreenState extends State<MapScreen> {
           IconButton(
             icon: const Icon(Icons.refresh),
             tooltip: 'Atualizar',
-            onPressed: _fetchUnits,
+            onPressed: () => _fetchUnits(forceRefresh: true),
           ),
         ],
       ),
       body: _isLoading
-          ? const Center(child: CircularProgressIndicator(color: AppTheme.primaryTeal))
+          ? const Center(
+              child: CircularProgressIndicator(color: AppTheme.primaryTeal))
           : _errorMessage != null && _userLocation == null
               ? _buildErrorView()
               : Stack(
                   children: [
                     // Mapa Principal - Google Maps
                     GoogleMap(
-                      initialCameraPosition: CameraPosition(
-                        target: _userLocation != null
-                            ? LatLng(_userLocation!.latitude, _userLocation!.longitude)
-                            : const LatLng(-2.4431, -54.7086),
-                        zoom: 13.5,
+                      initialCameraPosition: const CameraPosition(
+                        target: LatLng(-2.4431, -54.7086),
+                        zoom: 9.5,
                       ),
                       myLocationEnabled: false,
                       myLocationButtonEnabled: false,
@@ -386,6 +450,7 @@ class _MapScreenState extends State<MapScreen> {
                         if (!_mapController.isCompleted) {
                           _mapController.complete(controller);
                         }
+                        unawaited(_focusMapOnUnits());
                       },
                       markers: _buildMarkers(),
                     ),
@@ -397,6 +462,56 @@ class _MapScreenState extends State<MapScreen> {
                       right: 8,
                       child: _buildFilterChips(),
                     ),
+
+                    if (_units.isNotEmpty)
+                      Positioned(
+                        top: 68,
+                        left: 12,
+                        right: 12,
+                        child: Card(
+                          child: Padding(
+                            padding: const EdgeInsets.all(12),
+                            child: Text(
+                              '$_locatedUnitsCount unidades têm posição no mapa. '
+                              '${_unlocatedUnitsCount > 0 ? '$_unlocatedUnitsCount ainda não têm coordenadas confirmadas; abra a ficha e pesquise o endereço no Google Maps. ' : ''}'
+                              'Confira o endereço antes de sair.',
+                              style: TextStyle(
+                                  fontSize: 12, color: Colors.grey.shade800),
+                            ),
+                          ),
+                        ),
+                      ),
+
+                    if (_units.isEmpty)
+                      Positioned(
+                        top: 68,
+                        left: 12,
+                        right: 12,
+                        child: Card(
+                          child: Padding(
+                            padding: const EdgeInsets.all(12),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    _errorMessage ??
+                                        'Nenhuma unidade foi carregada para o mapa.',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: Colors.grey.shade800,
+                                    ),
+                                  ),
+                                ),
+                                TextButton(
+                                  onPressed: () =>
+                                      _fetchUnits(forceRefresh: true),
+                                  child: const Text('Tentar novamente'),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
 
                     // Legenda (canto inferior esquerdo - acima do contador)
                     Positioned(
@@ -410,7 +525,8 @@ class _MapScreenState extends State<MapScreen> {
                       bottom: 24,
                       left: 12,
                       child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 12, vertical: 8),
                         decoration: BoxDecoration(
                           color: Colors.white,
                           borderRadius: BorderRadius.circular(20),
@@ -425,10 +541,11 @@ class _MapScreenState extends State<MapScreen> {
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            const Icon(Icons.location_on, size: 16, color: AppTheme.primaryTeal),
+                            const Icon(Icons.location_on,
+                                size: 16, color: AppTheme.primaryTeal),
                             const SizedBox(width: 4),
                             Text(
-                              '${_units.length} unidades',
+                              '$_locatedUnitsCount posições disponíveis',
                               style: const TextStyle(
                                 fontSize: 13,
                                 fontWeight: FontWeight.w600,
@@ -486,7 +603,9 @@ class _MapScreenState extends State<MapScreen> {
                 labelStyle: TextStyle(
                   fontSize: 12,
                   fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                  color: isSelected ? AppTheme.primaryTealDark : Colors.grey.shade800,
+                  color: isSelected
+                      ? AppTheme.primaryTealDark
+                      : Colors.grey.shade800,
                 ),
                 onSelected: (_) {
                   setState(() => _selectedType = filter['value']!);
@@ -525,13 +644,15 @@ class _MapScreenState extends State<MapScreen> {
           const SizedBox(height: 4),
           _legendItem(color: AppTheme.primaryTeal, label: 'Outros'),
           const SizedBox(height: 4),
-          _legendItem(color: AppTheme.secondaryBlue, label: 'Você', isUser: true),
+          _legendItem(
+              color: AppTheme.secondaryBlue, label: 'Você', isUser: true),
         ],
       ),
     );
   }
 
-  Widget _legendItem({required Color color, required String label, bool isUser = false}) {
+  Widget _legendItem(
+      {required Color color, required String label, bool isUser = false}) {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -545,7 +666,8 @@ class _MapScreenState extends State<MapScreen> {
           ),
         ),
         const SizedBox(width: 6),
-        Text(label, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w500)),
+        Text(label,
+            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w500)),
       ],
     );
   }
@@ -557,7 +679,8 @@ class _MapScreenState extends State<MapScreen> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const Icon(Icons.location_off_outlined, size: 64, color: AppTheme.emergencyRed),
+            const Icon(Icons.location_off_outlined,
+                size: 64, color: AppTheme.emergencyRed),
             const SizedBox(height: 16),
             Text(
               _errorMessage ?? 'Erro ao carregar o mapa',

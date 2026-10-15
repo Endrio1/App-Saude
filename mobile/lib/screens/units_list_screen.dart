@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import '../core/theme/app_theme.dart';
 import '../models/health_unit.dart';
-import '../services/api_service.dart';
 import '../services/location_service.dart';
+import '../services/local_catalog_service.dart';
 import '../widgets/disclaimer_banner.dart';
 import '../widgets/unit_card.dart';
 import 'map_screen.dart';
@@ -20,7 +20,6 @@ class UnitsListScreen extends StatefulWidget {
 }
 
 class _UnitsListScreenState extends State<UnitsListScreen> {
-  final ApiService _apiService = ApiService();
   final TextEditingController _searchController = TextEditingController();
 
   bool _isLoading = true;
@@ -28,7 +27,6 @@ class _UnitsListScreenState extends State<UnitsListScreen> {
   List<HealthUnit> _units = [];
 
   String _selectedType = 'TODAS';
-  double _selectedRadius = 30.0;
   UserLocation? _userLocation;
 
   final List<Map<String, String>> _typeFilters = [
@@ -57,11 +55,12 @@ class _UnitsListScreenState extends State<UnitsListScreen> {
     try {
       _userLocation ??= await LocationService.getCurrentLocation();
 
-      final units = await _apiService.fetchNearbyUnits(
+      final catalog = LocalCatalogService.instance;
+      final units = catalog.filterAndSort(
+        await catalog.readUnits(),
         latitude: _userLocation!.latitude,
         longitude: _userLocation!.longitude,
-        radiusKm: _selectedRadius,
-        tipo: _selectedType,
+        type: _selectedType,
         search: _searchController.text,
       );
 
@@ -115,7 +114,8 @@ class _UnitsListScreenState extends State<UnitsListScreen> {
               controller: _searchController,
               decoration: InputDecoration(
                 hintText: 'Buscar por nome, bairro ou especialidade...',
-                prefixIcon: const Icon(Icons.search, color: AppTheme.primaryTeal),
+                prefixIcon:
+                    const Icon(Icons.search, color: AppTheme.primaryTeal),
                 suffixIcon: _searchController.text.isNotEmpty
                     ? IconButton(
                         icon: const Icon(Icons.clear, size: 18),
@@ -125,7 +125,8 @@ class _UnitsListScreenState extends State<UnitsListScreen> {
                         },
                       )
                     : null,
-                contentPadding: const EdgeInsets.symmetric(vertical: 0, horizontal: 16),
+                contentPadding:
+                    const EdgeInsets.symmetric(vertical: 0, horizontal: 16),
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(12),
                   borderSide: BorderSide(color: Colors.grey.shade300),
@@ -136,7 +137,8 @@ class _UnitsListScreenState extends State<UnitsListScreen> {
                 ),
                 focusedBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(12),
-                  borderSide: const BorderSide(color: AppTheme.primaryTeal, width: 1.5),
+                  borderSide:
+                      const BorderSide(color: AppTheme.primaryTeal, width: 1.5),
                 ),
                 filled: true,
                 fillColor: Colors.grey.shade50,
@@ -165,8 +167,11 @@ class _UnitsListScreenState extends State<UnitsListScreen> {
                     selectedColor: AppTheme.primaryTealLight,
                     labelStyle: TextStyle(
                       fontSize: 12,
-                      fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                      color: isSelected ? AppTheme.primaryTealDark : Colors.grey.shade800,
+                      fontWeight:
+                          isSelected ? FontWeight.bold : FontWeight.normal,
+                      color: isSelected
+                          ? AppTheme.primaryTealDark
+                          : Colors.grey.shade800,
                     ),
                     onSelected: (selected) {
                       setState(() {
@@ -189,7 +194,9 @@ class _UnitsListScreenState extends State<UnitsListScreen> {
           // Lista de Unidades
           Expanded(
             child: _isLoading
-                ? const Center(child: CircularProgressIndicator(color: AppTheme.primaryTeal))
+                ? const Center(
+                    child:
+                        CircularProgressIndicator(color: AppTheme.primaryTeal))
                 : _errorMessage != null
                     ? _buildErrorView()
                     : _units.isEmpty
@@ -218,7 +225,8 @@ class _UnitsListScreenState extends State<UnitsListScreen> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(Icons.location_off_outlined, size: 64, color: Colors.grey.shade400),
+            Icon(Icons.location_off_outlined,
+                size: 64, color: Colors.grey.shade400),
             const SizedBox(height: 16),
             const Text(
               'Nenhuma unidade encontrada',
@@ -252,7 +260,8 @@ class _UnitsListScreenState extends State<UnitsListScreen> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const Icon(Icons.error_outline, size: 48, color: AppTheme.emergencyRed),
+            const Icon(Icons.error_outline,
+                size: 48, color: AppTheme.emergencyRed),
             const SizedBox(height: 12),
             Text(
               _errorMessage ?? 'Erro desconhecido',

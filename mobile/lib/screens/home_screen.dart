@@ -1,12 +1,15 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
 import '../models/health_unit.dart';
-import '../services/api_service.dart';
 import '../services/location_service.dart';
+import '../services/local_catalog_service.dart';
 import 'map_screen.dart';
+import 'profile_screen.dart';
+import 'symptoms_selection_screen.dart';
 import 'unit_detail_screen.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -17,7 +20,6 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  final ApiService _apiService = ApiService();
   final Completer<GoogleMapController> _mapController = Completer();
 
   UserLocation? _userLocation;
@@ -34,41 +36,34 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _loadNearbyUnits() async {
     try {
       final location = await LocationService.getCurrentLocation();
-      var units = await _apiService.fetchNearbyUnits(
+      final catalog = LocalCatalogService.instance;
+      var units = catalog.filterAndSort(
+        await catalog.readUnits(),
         latitude: location.latitude,
         longitude: location.longitude,
-        radiusKm: 30,
       );
-
-      // Se não encontrou unidades no raio do GPS atual, busca as de Santarém
-      if (units.isEmpty) {
-        units = await _apiService.fetchNearbyUnits(
-          latitude: -2.4431,
-          longitude: -54.7086,
-          radiusKm: 50,
-        );
-      }
 
       if (!mounted) return;
 
       setState(() {
         _userLocation = location;
-        _units = units.take(10).toList();
+        _units = units;
         _isLoading = false;
       });
 
-      if (units.isNotEmpty && _mapController.isCompleted) {
-        final controller = await _mapController.future;
-        final target = units.firstWhere((u) => u.latitude != null && u.longitude != null, orElse: () => units.first);
-        if (target.latitude != null && target.longitude != null) {
-          controller.animateCamera(
-            CameraUpdate.newLatLngZoom(
-              LatLng(target.latitude!, target.longitude!),
-              13.5,
-            ),
-          );
-        }
-      }
+      // Mostra o cache imediatamente e atualiza-o em segundo plano ao abrir o app.
+      unawaited(catalog.refresh().then((fresh) {
+        if (!mounted) return;
+        final sorted = catalog.filterAndSort(
+          fresh,
+          latitude: location.latitude,
+          longitude: location.longitude,
+        );
+        setState(() => _units = sorted);
+        unawaited(_focusMapOnUnits());
+      }));
+
+      await _focusMapOnUnits();
     } catch (e) {
       if (!mounted) return;
 
@@ -87,7 +82,8 @@ class _HomeScreenState extends State<HomeScreen> {
         Marker(
           markerId: const MarkerId('user_location'),
           position: LatLng(_userLocation!.latitude, _userLocation!.longitude),
-          icon: BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueAzure),
+          icon:
+              BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueAzure),
           infoWindow: const InfoWindow(title: 'Sua localização'),
         ),
       );
@@ -98,7 +94,9 @@ class _HomeScreenState extends State<HomeScreen> {
       final t = unit.tipo?.toUpperCase() ?? '';
       final color = (t == 'UPA' || unit.is24h)
           ? BitmapDescriptor.hueOrange
-          : (t == 'HOSPITAL' ? BitmapDescriptor.hueRed : BitmapDescriptor.hueGreen);
+          : (t == 'HOSPITAL'
+              ? BitmapDescriptor.hueRed
+              : BitmapDescriptor.hueGreen);
       markers.add(
         Marker(
           markerId: MarkerId(unit.id.toString()),
@@ -106,7 +104,9 @@ class _HomeScreenState extends State<HomeScreen> {
           icon: BitmapDescriptor.defaultMarkerWithHue(color),
           infoWindow: InfoWindow(
             title: unit.displayName,
-            snippet: unit.distanceKm != null ? '${unit.distanceKm!.toStringAsFixed(1)} km de você' : null,
+            snippet: unit.distanceKm != null
+                ? '${unit.distanceKm!.toStringAsFixed(1)} km de você'
+                : null,
           ),
           onTap: () {
             Navigator.push(
@@ -124,6 +124,50 @@ class _HomeScreenState extends State<HomeScreen> {
     }
 
     return markers;
+  }
+
+  Future<void> _focusMapOnUnits() async {
+    if (!_mapController.isCompleted || !mounted) return;
+    final located = _units
+        .where((unit) => unit.latitude != null && unit.longitude != null)
+        .toList();
+    final controller = await _mapController.future;
+    if (!mounted) return;
+
+    if (located.isEmpty) {
+      await controller.animateCamera(
+        CameraUpdate.newLatLngZoom(const LatLng(-2.4431, -54.7086), 9.5),
+      );
+      return;
+    }
+
+    var minLatitude = located.first.latitude!;
+    var maxLatitude = minLatitude;
+    var minLongitude = located.first.longitude!;
+    var maxLongitude = minLongitude;
+    for (final unit in located.skip(1)) {
+      minLatitude = math.min(minLatitude, unit.latitude!).toDouble();
+      maxLatitude = math.max(maxLatitude, unit.latitude!).toDouble();
+      minLongitude = math.min(minLongitude, unit.longitude!).toDouble();
+      maxLongitude = math.max(maxLongitude, unit.longitude!).toDouble();
+    }
+
+    if (minLatitude == maxLatitude && minLongitude == maxLongitude) {
+      await controller.animateCamera(
+        CameraUpdate.newLatLngZoom(LatLng(minLatitude, minLongitude), 13.5),
+      );
+      return;
+    }
+
+    await controller.animateCamera(
+      CameraUpdate.newLatLngBounds(
+        LatLngBounds(
+          southwest: LatLng(minLatitude, minLongitude),
+          northeast: LatLng(maxLatitude, maxLongitude),
+        ),
+        56,
+      ),
+    );
   }
 
   Future<void> _focusOnUser() async {
@@ -145,22 +189,20 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final userLatLng = _userLocation != null
-        ? LatLng(_userLocation!.latitude, _userLocation!.longitude)
-        : const LatLng(-2.4431, -54.7086);
-
     return Scaffold(
       backgroundColor: const Color(0xFFF3F4F6),
       body: Stack(
         children: [
           Positioned.fill(
             child: GoogleMap(
-              initialCameraPosition: CameraPosition(
-                target: userLatLng,
-                zoom: 13.5,
+              initialCameraPosition: const CameraPosition(
+                target: LatLng(-2.4431, -54.7086),
+                zoom: 9.5,
               ),
               markers: _buildMarkers(),
-              myLocationEnabled: true,
+              // A posição do usuário é desenhada pelo próprio app; não deixe
+              // o SDK esconder o mapa quando a permissão de GPS for negada.
+              myLocationEnabled: false,
               myLocationButtonEnabled: false,
               zoomControlsEnabled: false,
               compassEnabled: false,
@@ -169,14 +211,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 if (!_mapController.isCompleted) {
                   _mapController.complete(controller);
                 }
-                if (_userLocation != null) {
-                  controller.animateCamera(
-                    CameraUpdate.newLatLngZoom(
-                      LatLng(_userLocation!.latitude, _userLocation!.longitude),
-                      13.5,
-                    ),
-                  );
-                }
+                unawaited(_focusMapOnUnits());
               },
             ),
           ),
@@ -341,11 +376,12 @@ class _HomeScreenState extends State<HomeScreen> {
                         Navigator.push(
                           context,
                           MaterialPageRoute(
-                            builder: (_) => const MapScreen(),
+                            builder: (_) => const SymptomsSelectionScreen(),
                           ),
                         );
                       },
-                      child: _navItem('Vacinas', Icons.vaccines_rounded, false),
+                      child: _navItem(
+                          'Sintomas', Icons.medical_services_rounded, false),
                     ),
                   ),
                   Expanded(
@@ -354,20 +390,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         Navigator.push(
                           context,
                           MaterialPageRoute(
-                            builder: (_) => const MapScreen(),
-                          ),
-                        );
-                      },
-                      child: _navItem('Sintomas', Icons.medical_services_rounded, false),
-                    ),
-                  ),
-                  Expanded(
-                    child: InkWell(
-                      onTap: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => const MapScreen(),
+                            builder: (_) => const ProfileScreen(),
                           ),
                         );
                       },
@@ -465,11 +488,12 @@ class _HomeScreenState extends State<HomeScreen> {
                     : ListView.separated(
                         controller: scrollController,
                         padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
-                        itemCount: _units.length,
+                        itemCount: math.min(_units.length, 10).toInt(),
                         separatorBuilder: (_, __) => const SizedBox(height: 10),
                         itemBuilder: (context, index) {
                           final unit = _units[index];
-                          final statusLabel = unit.is24h ? '24 HORAS' : 'ABERTA';
+                          final statusLabel =
+                              unit.is24h ? '24 HORAS' : 'ABERTA';
                           final statusColor = unit.is24h
                               ? const Color(0xFFF5852F)
                               : const Color(0xFF1B9C73);
@@ -490,7 +514,8 @@ class _HomeScreenState extends State<HomeScreen> {
                             child: Container(
                               padding: const EdgeInsets.all(14),
                               decoration: BoxDecoration(
-                                border: Border.all(color: const Color(0xFFE5E7EB)),
+                                border:
+                                    Border.all(color: const Color(0xFFE5E7EB)),
                                 borderRadius: BorderRadius.circular(18),
                                 color: Colors.white,
                               ),
@@ -516,7 +541,8 @@ class _HomeScreenState extends State<HomeScreen> {
                                   const SizedBox(width: 12),
                                   Expanded(
                                     child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
                                       children: [
                                         Row(
                                           children: [
@@ -533,13 +559,16 @@ class _HomeScreenState extends State<HomeScreen> {
                                               ),
                                             ),
                                             Container(
-                                              padding: const EdgeInsets.symmetric(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
                                                 horizontal: 8,
                                                 vertical: 5,
                                               ),
                                               decoration: BoxDecoration(
-                                                color: statusColor.withValues(alpha: 0.12),
-                                                borderRadius: BorderRadius.circular(10),
+                                                color: statusColor.withValues(
+                                                    alpha: 0.12),
+                                                borderRadius:
+                                                    BorderRadius.circular(10),
                                               ),
                                               child: Text(
                                                 statusLabel,
@@ -610,10 +639,14 @@ class _HomeScreenState extends State<HomeScreen> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
       decoration: BoxDecoration(
-        color: active ? const Color(0xFF0F5E56) : Colors.white.withValues(alpha: 0.12),
+        color: active
+            ? const Color(0xFF0F5E56)
+            : Colors.white.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(18),
         border: Border.all(
-          color: active ? const Color(0xFF0F5E56) : Colors.white.withValues(alpha: 0.24),
+          color: active
+              ? const Color(0xFF0F5E56)
+              : Colors.white.withValues(alpha: 0.24),
           width: 1.2,
         ),
       ),
@@ -643,7 +676,9 @@ class _HomeScreenState extends State<HomeScreen> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
       decoration: BoxDecoration(
-        color: active ? const Color(0xFF0F5E56) : Colors.white.withValues(alpha: 0.12),
+        color: active
+            ? const Color(0xFF0F5E56)
+            : Colors.white.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(18),
         border: Border.all(
           color: Colors.white.withValues(alpha: 0.24),
