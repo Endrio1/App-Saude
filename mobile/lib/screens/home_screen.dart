@@ -21,6 +21,7 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   final Completer<GoogleMapController> _mapController = Completer();
+  final TextEditingController _searchController = TextEditingController();
 
   UserLocation? _userLocation;
   List<HealthUnit> _units = [];
@@ -37,7 +38,7 @@ class _HomeScreenState extends State<HomeScreen> {
     try {
       final location = await LocationService.getCurrentLocation();
       final catalog = LocalCatalogService.instance;
-      var units = catalog.filterAndSort(
+      final units = catalog.filterAndSort(
         await catalog.readUnits(),
         latitude: location.latitude,
         longitude: location.longitude,
@@ -51,6 +52,8 @@ class _HomeScreenState extends State<HomeScreen> {
         _isLoading = false;
       });
 
+      await _focusMapOnLocation(location);
+
       // Mostra o cache imediatamente e atualiza-o em segundo plano ao abrir o app.
       unawaited(catalog.refresh().then((fresh) {
         if (!mounted) return;
@@ -60,10 +63,7 @@ class _HomeScreenState extends State<HomeScreen> {
           longitude: location.longitude,
         );
         setState(() => _units = sorted);
-        unawaited(_focusMapOnUnits());
       }));
-
-      await _focusMapOnUnits();
     } catch (e) {
       if (!mounted) return;
 
@@ -89,7 +89,7 @@ class _HomeScreenState extends State<HomeScreen> {
       );
     }
 
-    for (final unit in _units) {
+    for (final unit in _visibleUnits) {
       if (unit.latitude == null || unit.longitude == null) continue;
       final t = unit.tipo?.toUpperCase() ?? '';
       final color = (t == 'UPA' || unit.is24h)
@@ -126,46 +126,14 @@ class _HomeScreenState extends State<HomeScreen> {
     return markers;
   }
 
-  Future<void> _focusMapOnUnits() async {
+  Future<void> _focusMapOnLocation(UserLocation location) async {
     if (!_mapController.isCompleted || !mounted) return;
-    final located = _units
-        .where((unit) => unit.latitude != null && unit.longitude != null)
-        .toList();
     final controller = await _mapController.future;
     if (!mounted) return;
-
-    if (located.isEmpty) {
-      await controller.animateCamera(
-        CameraUpdate.newLatLngZoom(const LatLng(-2.4431, -54.7086), 9.5),
-      );
-      return;
-    }
-
-    var minLatitude = located.first.latitude!;
-    var maxLatitude = minLatitude;
-    var minLongitude = located.first.longitude!;
-    var maxLongitude = minLongitude;
-    for (final unit in located.skip(1)) {
-      minLatitude = math.min(minLatitude, unit.latitude!).toDouble();
-      maxLatitude = math.max(maxLatitude, unit.latitude!).toDouble();
-      minLongitude = math.min(minLongitude, unit.longitude!).toDouble();
-      maxLongitude = math.max(maxLongitude, unit.longitude!).toDouble();
-    }
-
-    if (minLatitude == maxLatitude && minLongitude == maxLongitude) {
-      await controller.animateCamera(
-        CameraUpdate.newLatLngZoom(LatLng(minLatitude, minLongitude), 13.5),
-      );
-      return;
-    }
-
     await controller.animateCamera(
-      CameraUpdate.newLatLngBounds(
-        LatLngBounds(
-          southwest: LatLng(minLatitude, minLongitude),
-          northeast: LatLng(maxLatitude, maxLongitude),
-        ),
-        56,
+      CameraUpdate.newLatLngZoom(
+        LatLng(location.latitude, location.longitude),
+        14.5,
       ),
     );
   }
@@ -178,13 +146,41 @@ class _HomeScreenState extends State<HomeScreen> {
       _userLocation = location;
     });
 
-    final controller = await _mapController.future;
-    await controller.animateCamera(
-      CameraUpdate.newLatLngZoom(
-        LatLng(location.latitude, location.longitude),
-        13.5,
-      ),
-    );
+    await _focusMapOnLocation(location);
+  }
+
+  List<HealthUnit> get _visibleUnits {
+    final query = _normalizeSearchText(_searchController.text);
+    if (query.isEmpty) return _units;
+
+    return _units.where((unit) {
+      final searchableText = _normalizeSearchText(
+        '${unit.displayName} ${unit.typeLabel} ${unit.tipo ?? ''} '
+        '${unit.is24h ? '24h 24 horas' : ''} ${unit.bairro ?? ''} '
+        '${unit.endereco ?? ''} ${unit.cep ?? ''}',
+      );
+      final queryTerms = query.split(RegExp(r'\s+'));
+      return queryTerms.every((term) => searchableText.contains(term));
+    }).toList();
+  }
+
+  String _normalizeSearchText(String value) {
+    return value
+        .trim()
+        .toLowerCase()
+        .replaceAll(RegExp(r'[áàâãä]'), 'a')
+        .replaceAll(RegExp(r'[éèêë]'), 'e')
+        .replaceAll(RegExp(r'[íìîï]'), 'i')
+        .replaceAll(RegExp(r'[óòôõö]'), 'o')
+        .replaceAll(RegExp(r'[úùûü]'), 'u')
+        .replaceAll('ç', 'c')
+        .replaceAll(RegExp(r'\s+'), ' ');
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
   }
 
   @override
@@ -197,7 +193,7 @@ class _HomeScreenState extends State<HomeScreen> {
             child: GoogleMap(
               initialCameraPosition: const CameraPosition(
                 target: LatLng(-2.4431, -54.7086),
-                zoom: 9.5,
+                zoom: 13.5,
               ),
               markers: _buildMarkers(),
               // A posição do usuário é desenhada pelo próprio app; não deixe
@@ -211,7 +207,10 @@ class _HomeScreenState extends State<HomeScreen> {
                 if (!_mapController.isCompleted) {
                   _mapController.complete(controller);
                 }
-                unawaited(_focusMapOnUnits());
+                final location = _userLocation;
+                if (location != null) {
+                  unawaited(_focusMapOnLocation(location));
+                }
               },
             ),
           ),
@@ -277,21 +276,38 @@ class _HomeScreenState extends State<HomeScreen> {
                         ),
                       ],
                     ),
-                    child: const Row(
+                    child: Row(
                       children: [
-                        SizedBox(width: 16),
-                        Icon(Icons.search, color: Color(0xFF4B5563), size: 24),
-                        SizedBox(width: 12),
+                        const SizedBox(width: 16),
+                        const Icon(
+                          Icons.search,
+                          color: Color(0xFF4B5563),
+                          size: 24,
+                        ),
+                        const SizedBox(width: 12),
                         Expanded(
-                          child: Text(
-                            'Buscar UBS ou UPA',
-                            style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w500,
-                              color: Color(0xFF6B7280),
+                          child: TextField(
+                            controller: _searchController,
+                            textInputAction: TextInputAction.search,
+                            decoration: const InputDecoration(
+                              hintText: 'Buscar UBS ou UPA',
+                              border: InputBorder.none,
+                              isCollapsed: true,
                             ),
+                            onChanged: (_) => setState(() {}),
+                            onSubmitted: (_) =>
+                                FocusScope.of(context).unfocus(),
                           ),
                         ),
+                        if (_searchController.text.isNotEmpty)
+                          IconButton(
+                            tooltip: 'Limpar busca',
+                            onPressed: () {
+                              _searchController.clear();
+                              setState(() {});
+                            },
+                            icon: const Icon(Icons.close_rounded),
+                          ),
                       ],
                     ),
                   ),
@@ -407,6 +423,9 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _nearbyUnitsSheet(ScrollController scrollController) {
+    final visibleUnits = _visibleUnits;
+    final isSearching = _searchController.text.trim().isNotEmpty;
+
     return Container(
       decoration: const BoxDecoration(
         color: Colors.white,
@@ -436,9 +455,9 @@ class _HomeScreenState extends State<HomeScreen> {
             padding: const EdgeInsets.fromLTRB(18, 14, 18, 8),
             child: Row(
               children: [
-                const Text(
-                  'UBS próximas',
-                  style: TextStyle(
+                Text(
+                  isSearching ? 'Resultados da busca' : 'Unidades próximas',
+                  style: const TextStyle(
                     fontSize: 22,
                     fontWeight: FontWeight.w800,
                     color: Color(0xFF1F2937),
@@ -485,150 +504,175 @@ class _HomeScreenState extends State<HomeScreen> {
                           ),
                         ),
                       )
-                    : ListView.separated(
-                        controller: scrollController,
-                        padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
-                        itemCount: math.min(_units.length, 10).toInt(),
-                        separatorBuilder: (_, __) => const SizedBox(height: 10),
-                        itemBuilder: (context, index) {
-                          final unit = _units[index];
-                          final statusLabel =
-                              unit.is24h ? '24 HORAS' : 'ABERTA';
-                          final statusColor = unit.is24h
-                              ? const Color(0xFFF5852F)
-                              : const Color(0xFF1B9C73);
+                    : visibleUnits.isEmpty
+                        ? Center(
+                            child: Padding(
+                              padding: const EdgeInsets.all(24),
+                              child: Text(
+                                isSearching
+                                    ? 'Nenhuma unidade encontrada para essa busca.'
+                                    : 'Nenhuma unidade de saúde encontrada.',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  color: Colors.grey.shade700,
+                                  fontSize: 14,
+                                ),
+                              ),
+                            ),
+                          )
+                        : ListView.separated(
+                            controller: scrollController,
+                            padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
+                            itemCount: isSearching
+                                ? visibleUnits.length
+                                : math.min(visibleUnits.length, 10).toInt(),
+                            separatorBuilder: (_, __) =>
+                                const SizedBox(height: 10),
+                            itemBuilder: (context, index) {
+                              final unit = visibleUnits[index];
+                              final statusLabel =
+                                  unit.is24h ? '24 HORAS' : 'ABERTA';
+                              final statusColor = unit.is24h
+                                  ? const Color(0xFFF5852F)
+                                  : const Color(0xFF1B9C73);
 
-                          return InkWell(
-                            onTap: () {
-                              Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (_) => UnitDetailScreen(
-                                    unitId: unit.id,
-                                    initialUnit: unit,
+                              return InkWell(
+                                onTap: () {
+                                  Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (_) => UnitDetailScreen(
+                                        unitId: unit.id,
+                                        initialUnit: unit,
+                                      ),
+                                    ),
+                                  );
+                                },
+                                borderRadius: BorderRadius.circular(18),
+                                child: Container(
+                                  padding: const EdgeInsets.all(14),
+                                  decoration: BoxDecoration(
+                                    border: Border.all(
+                                        color: const Color(0xFFE5E7EB)),
+                                    borderRadius: BorderRadius.circular(18),
+                                    color: Colors.white,
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Container(
+                                        width: 54,
+                                        height: 54,
+                                        decoration: BoxDecoration(
+                                          color: unit.tipo == 'UPA'
+                                              ? const Color(0xFFFFF1E7)
+                                              : const Color(0xFFE3F7F0),
+                                          borderRadius:
+                                              BorderRadius.circular(16),
+                                        ),
+                                        child: Icon(
+                                          Icons.local_hospital_rounded,
+                                          color: unit.tipo == 'UPA'
+                                              ? const Color(0xFFF5852F)
+                                              : const Color(0xFF0F5E56),
+                                          size: 28,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 12),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Row(
+                                              children: [
+                                                Expanded(
+                                                  child: Text(
+                                                    unit.displayName,
+                                                    maxLines: 1,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                    style: const TextStyle(
+                                                      fontSize: 17,
+                                                      fontWeight:
+                                                          FontWeight.w800,
+                                                      color: Color(0xFF1F2937),
+                                                    ),
+                                                  ),
+                                                ),
+                                                Container(
+                                                  padding: const EdgeInsets
+                                                      .symmetric(
+                                                    horizontal: 8,
+                                                    vertical: 5,
+                                                  ),
+                                                  decoration: BoxDecoration(
+                                                    color:
+                                                        statusColor.withValues(
+                                                            alpha: 0.12),
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                            10),
+                                                  ),
+                                                  child: Text(
+                                                    statusLabel,
+                                                    style: TextStyle(
+                                                      fontSize: 10,
+                                                      fontWeight:
+                                                          FontWeight.w800,
+                                                      color: statusColor,
+                                                      letterSpacing: 0.3,
+                                                    ),
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                            const SizedBox(height: 6),
+                                            Row(
+                                              children: [
+                                                const Icon(
+                                                  Icons.location_on_rounded,
+                                                  size: 16,
+                                                  color: Color(0xFF6B7280),
+                                                ),
+                                                const SizedBox(width: 4),
+                                                Text(
+                                                  unit.distanceKm != null
+                                                      ? '${unit.distanceKm!.toStringAsFixed(1)} km'
+                                                      : 'Próximo',
+                                                  style: const TextStyle(
+                                                    fontSize: 13,
+                                                    fontWeight: FontWeight.w600,
+                                                    color: Color(0xFF4B5563),
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                            const SizedBox(height: 4),
+                                            Text(
+                                              unit.bairro ?? '',
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(
+                                                fontSize: 12,
+                                                color: Color(0xFF6B7280),
+                                                fontWeight: FontWeight.w500,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      const Icon(
+                                        Icons.chevron_right_rounded,
+                                        size: 26,
+                                        color: Color(0xFF6B7280),
+                                      ),
+                                    ],
                                   ),
                                 ),
                               );
                             },
-                            borderRadius: BorderRadius.circular(18),
-                            child: Container(
-                              padding: const EdgeInsets.all(14),
-                              decoration: BoxDecoration(
-                                border:
-                                    Border.all(color: const Color(0xFFE5E7EB)),
-                                borderRadius: BorderRadius.circular(18),
-                                color: Colors.white,
-                              ),
-                              child: Row(
-                                children: [
-                                  Container(
-                                    width: 54,
-                                    height: 54,
-                                    decoration: BoxDecoration(
-                                      color: unit.tipo == 'UPA'
-                                          ? const Color(0xFFFFF1E7)
-                                          : const Color(0xFFE3F7F0),
-                                      borderRadius: BorderRadius.circular(16),
-                                    ),
-                                    child: Icon(
-                                      Icons.local_hospital_rounded,
-                                      color: unit.tipo == 'UPA'
-                                          ? const Color(0xFFF5852F)
-                                          : const Color(0xFF0F5E56),
-                                      size: 28,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 12),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Row(
-                                          children: [
-                                            Expanded(
-                                              child: Text(
-                                                unit.displayName,
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
-                                                style: const TextStyle(
-                                                  fontSize: 17,
-                                                  fontWeight: FontWeight.w800,
-                                                  color: Color(0xFF1F2937),
-                                                ),
-                                              ),
-                                            ),
-                                            Container(
-                                              padding:
-                                                  const EdgeInsets.symmetric(
-                                                horizontal: 8,
-                                                vertical: 5,
-                                              ),
-                                              decoration: BoxDecoration(
-                                                color: statusColor.withValues(
-                                                    alpha: 0.12),
-                                                borderRadius:
-                                                    BorderRadius.circular(10),
-                                              ),
-                                              child: Text(
-                                                statusLabel,
-                                                style: TextStyle(
-                                                  fontSize: 10,
-                                                  fontWeight: FontWeight.w800,
-                                                  color: statusColor,
-                                                  letterSpacing: 0.3,
-                                                ),
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                        const SizedBox(height: 6),
-                                        Row(
-                                          children: [
-                                            const Icon(
-                                              Icons.location_on_rounded,
-                                              size: 16,
-                                              color: Color(0xFF6B7280),
-                                            ),
-                                            const SizedBox(width: 4),
-                                            Text(
-                                              unit.distanceKm != null
-                                                  ? '${unit.distanceKm!.toStringAsFixed(1)} km'
-                                                  : 'Próximo',
-                                              style: const TextStyle(
-                                                fontSize: 13,
-                                                fontWeight: FontWeight.w600,
-                                                color: Color(0xFF4B5563),
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                        const SizedBox(height: 4),
-                                        Text(
-                                          unit.bairro ?? '',
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(
-                                            fontSize: 12,
-                                            color: Color(0xFF6B7280),
-                                            fontWeight: FontWeight.w500,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  const Icon(
-                                    Icons.chevron_right_rounded,
-                                    size: 26,
-                                    color: Color(0xFF6B7280),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          );
-                        },
-                      ),
+                          ),
           ),
         ],
       ),
