@@ -32,8 +32,8 @@ class EmergencyCard extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         color: AppTheme.emergencyRedLight,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppTheme.emergencyRed.withOpacity(0.3)),
+        borderRadius: BorderRadius.circular(AppTheme.radiusLg),
+        border: Border.all(color: AppTheme.emergencyRed.withValues(alpha: 0.3)),
       ),
       padding: const EdgeInsets.all(16),
       child: Column(

@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'core/theme/app_theme.dart';
+import 'screens/catalog_screen.dart';
 import 'screens/home_screen.dart';
+import 'screens/settings_screen.dart';
+import 'screens/symptoms_selection_screen.dart';
+import 'screens/units_list_screen.dart';
 import 'services/local_storage_service.dart';
 
 void main() async {
@@ -33,6 +37,7 @@ class SaudeOrientacaoApp extends StatelessWidget {
   }
 }
 
+/// Estrutura principal: menu inferior único com as 5 áreas do app.
 class MainWrapperScreen extends StatefulWidget {
   const MainWrapperScreen({super.key});
 
@@ -41,12 +46,42 @@ class MainWrapperScreen extends StatefulWidget {
 }
 
 class _MainWrapperScreenState extends State<MainWrapperScreen> {
+  int _index = AppTabs.home;
+
+  // As abas só são construídas na primeira visita, para não disparar várias
+  // chamadas à API e pedidos de localização logo na abertura do app.
+  final Set<int> _visited = {AppTabs.home};
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _checkInitialDisclaimer();
     });
+  }
+
+  void _goTo(int index) {
+    setState(() {
+      _index = index;
+      _visited.add(index);
+    });
+  }
+
+  Widget _buildPage(int index) {
+    if (!_visited.contains(index)) return const SizedBox.shrink();
+
+    switch (index) {
+      case AppTabs.home:
+        return HomeScreen(isActive: _index == AppTabs.home, onNavigate: _goTo);
+      case AppTabs.symptoms:
+        return const SymptomsSelectionScreen();
+      case AppTabs.units:
+        return const UnitsListScreen();
+      case AppTabs.catalog:
+        return const CatalogScreen();
+      default:
+        return const SettingsScreen();
+    }
   }
 
   Future<void> _checkInitialDisclaimer() async {
@@ -58,16 +93,14 @@ class _MainWrapperScreenState extends State<MainWrapperScreen> {
         context: context,
         barrierDismissible: false,
         builder: (ctx) => AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          title: const Row(
+          title: Column(
             children: [
-              Icon(Icons.shield_outlined, color: AppTheme.primaryTeal, size: 28),
-              SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  'Aviso Importante',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                ),
+              Image.asset('assets/images/logo.png', height: 72),
+              const SizedBox(height: AppTheme.s12),
+              const Text(
+                'Aviso Importante',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
               ),
             ],
           ),
@@ -86,20 +119,24 @@ class _MainWrapperScreenState extends State<MainWrapperScreen> {
                   '• Ele NÃO realiza diagnósticos médicos, NÃO substitui consulta médica e NÃO realiza agendamentos ou encaminhamentos.\n\n'
                   '• Nenhum dado pessoal ou histórico médico é gravado em servidores. Sua privacidade é integral.\n\n'
                   '• Em emergências graves (dor forte no peito, falta de ar severa ou desmaio), ligue 192 (SAMU) imediatamente.',
-                  style: TextStyle(fontSize: 13, color: Colors.grey.shade800, height: 1.35),
+                  style: TextStyle(fontSize: 13, color: Colors.grey.shade800, height: 1.4),
                 ),
               ],
             ),
           ),
+          actionsAlignment: MainAxisAlignment.center,
           actions: [
-            ElevatedButton(
-              onPressed: () async {
-                await storage.setDisclaimerAccepted(true);
-                if (ctx.mounted) {
-                  Navigator.pop(ctx);
-                }
-              },
-              child: const Text('Entendi e Aceito'),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton(
+                onPressed: () async {
+                  await storage.setDisclaimerAccepted(true);
+                  if (ctx.mounted) {
+                    Navigator.pop(ctx);
+                  }
+                },
+                child: const Text('Entendi e Aceito'),
+              ),
             ),
           ],
         ),
@@ -109,6 +146,49 @@ class _MainWrapperScreenState extends State<MainWrapperScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return const HomeScreen();
+    return PopScope(
+      // Voltar em qualquer aba leva ao Início; só sai do app a partir do Início.
+      canPop: _index == AppTabs.home,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _goTo(AppTabs.home);
+      },
+      child: Scaffold(
+        body: IndexedStack(
+          index: _index,
+          children: List.generate(5, _buildPage),
+        ),
+        bottomNavigationBar: NavigationBar(
+          selectedIndex: _index,
+          onDestinationSelected: _goTo,
+          destinations: const [
+            NavigationDestination(
+              icon: Icon(Icons.home_outlined),
+              selectedIcon: Icon(Icons.home_rounded),
+              label: 'Início',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.fact_check_outlined),
+              selectedIcon: Icon(Icons.fact_check),
+              label: 'Sintomas',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.local_hospital_outlined),
+              selectedIcon: Icon(Icons.local_hospital),
+              label: 'Unidades',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.vaccines_outlined),
+              selectedIcon: Icon(Icons.vaccines),
+              label: 'Vacinas',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.settings_outlined),
+              selectedIcon: Icon(Icons.settings),
+              label: 'Ajustes',
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }

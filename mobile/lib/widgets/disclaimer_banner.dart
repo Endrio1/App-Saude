@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../core/theme/app_theme.dart';
 
 class DisclaimerBanner extends StatelessWidget {
   final bool isCompact;
@@ -15,7 +16,7 @@ class DisclaimerBanner extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         decoration: BoxDecoration(
           color: Colors.amber.shade50,
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(AppTheme.radiusMd),
           border: Border.all(color: Colors.amber.shade300),
         ),
         child: Row(
@@ -39,9 +40,10 @@ class DisclaimerBanner extends StatelessWidget {
 
     return Card(
       elevation: 0,
+      margin: EdgeInsets.zero,
       color: const Color(0xFFFFF8E1), // Amber 50
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(AppTheme.radiusLg),
         side: const BorderSide(color: Color(0xFFFFD54F), width: 1), // Amber 300
       ),
       child: Padding(

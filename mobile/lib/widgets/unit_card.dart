@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../core/theme/app_theme.dart';
 import '../models/health_unit.dart';
 import '../screens/unit_detail_screen.dart';
 
@@ -37,11 +38,6 @@ class UnitCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: Colors.grey.shade200),
-      ),
-      elevation: 1,
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
         onTap: onTap ??
@@ -83,20 +79,20 @@ class UnitCard extends StatelessWidget {
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                       decoration: BoxDecoration(
-                        color: Colors.blue.shade50,
+                        color: AppTheme.secondaryBlueLight,
                         borderRadius: BorderRadius.circular(8),
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(Icons.navigation, size: 12, color: Colors.blue.shade800),
+                          const Icon(Icons.navigation, size: 12, color: AppTheme.secondaryBlue),
                           const SizedBox(width: 4),
                           Text(
                             '${unit.distanceKm!.toStringAsFixed(1)} km',
                             style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w700,
-                              color: Colors.blue.shade900,
+                              color: AppTheme.secondaryBlue,
                             ),
                           ),
                         ],
@@ -112,7 +108,7 @@ class UnitCard extends StatelessWidget {
                 style: const TextStyle(
                   fontSize: 17,
                   fontWeight: FontWeight.w700,
-                  color: Color(0xFF1E293B),
+                  color: AppTheme.textDark,
                 ),
               ),
               if (unit.tradeName != null && unit.tradeName != unit.name)
@@ -120,7 +116,7 @@ class UnitCard extends StatelessWidget {
                   padding: const EdgeInsets.only(top: 2.0),
                   child: Text(
                     unit.name,
-                    style: TextStyle(fontSize: 13, color: Colors.grey.shade600),
+                    style: TextStyle(fontSize: 13, color: AppTheme.textMuted),
                   ),
                 ),
               const SizedBox(height: 8),
@@ -129,12 +125,12 @@ class UnitCard extends StatelessWidget {
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Icon(Icons.place_outlined, size: 16, color: Colors.grey.shade600),
+                  Icon(Icons.place_outlined, size: 16, color: AppTheme.textMuted),
                   const SizedBox(width: 6),
                   Expanded(
                     child: Text(
                       unit.formattedAddress,
-                      style: TextStyle(fontSize: 13, color: Colors.grey.shade700, height: 1.3),
+                      style: TextStyle(fontSize: 13, color: AppTheme.textMuted, height: 1.3),
                     ),
                   ),
                 ],
@@ -147,7 +143,7 @@ class UnitCard extends StatelessWidget {
                   Icon(
                     unit.is24Hours ? Icons.all_inclusive : Icons.access_time,
                     size: 16,
-                    color: unit.is24Hours ? Colors.green.shade700 : Colors.grey.shade600,
+                    color: unit.is24Hours ? AppTheme.basicCareGreen : AppTheme.textMuted,
                   ),
                   const SizedBox(width: 6),
                   Expanded(
@@ -156,7 +152,7 @@ class UnitCard extends StatelessWidget {
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: unit.is24Hours ? FontWeight.w600 : FontWeight.normal,
-                        color: unit.is24Hours ? Colors.green.shade800 : Colors.grey.shade700,
+                        color: unit.is24Hours ? AppTheme.basicCareGreen : AppTheme.textMuted,
                       ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
