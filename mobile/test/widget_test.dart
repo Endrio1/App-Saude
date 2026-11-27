@@ -10,9 +10,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:app_saude/main.dart';
 
 void main() {
-  testWidgets('App opens on the home screen', (WidgetTester tester) async {
+  testWidgets('App opens on the home screen with greeting', (WidgetTester tester) async {
     await tester.pumpWidget(const SaudeOrientacaoApp());
 
-    expect(find.text('App Saúde'), findsOneWidget);
+    expect(find.text('Como podemos ajudar hoje?'), findsOneWidget);
   });
 }
