@@ -1,7 +1,13 @@
 class ApiConstants {
-  // Endereço da máquina host visto pelo emulador Android.
+  /// Permite sobrescrever via `--dart-define=API_BASE_URL=https://sua-api-na-aws/api`
+  /// Caso não seja informado, usa o endereço padrão abaixo.
+  static const String _envBaseUrl = String.fromEnvironment(
+    'API_BASE_URL',
+    defaultValue: 'http://10.0.2.2:3000/api', // Troque pelo IP/Domínio da AWS quando subir o backend
+  );
+
   static String get defaultBaseUrl {
-    return 'http://10.0.2.2:3000/api';
+    return _envBaseUrl;
   }
 
   // Endpoints da API
